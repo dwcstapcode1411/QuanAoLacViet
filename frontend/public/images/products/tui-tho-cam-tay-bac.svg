@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 560" fill="none">
+  <rect width="480" height="560" rx="24" fill="#F2F4F8"/>
+  <circle cx="240" cy="260" r="155" fill="#D5DCEB" opacity="0.5"/>
+  <!-- Quai đeo túi -->
+  <path d="M170 235 C170 115 310 115 310 235" stroke="#6B4226" stroke-width="10" stroke-linecap="round" fill="none"/>
+  <!-- Thân túi thổ cẩm chàm -->
+  <rect x="130" y="220" width="220" height="210" rx="22" fill="#1D3557"/>
+  <!-- Nắp túi hoa văn Tây Bắc -->
+  <path d="M130 242 Q240 315 350 242 L350 220 Q240 220 130 220 Z" fill="#9E2A2B"/>
+  <!-- Dải thổ cẩm zigzag -->
+  <path d="M145 335 L170 310 L195 335 L220 310 L245 335 L270 310 L295 335 L320 310 L335 325" stroke="#E9C46A" stroke-width="5" stroke-linejoin="round" fill="none"/>
+  <path d="M145 365 L170 340 L195 365 L220 340 L245 365 L270 340 L295 365 L320 340 L335 355" stroke="#F4A261" stroke-width="4" stroke-linejoin="round" fill="none"/>
+  <circle cx="240" cy="275" r="9" fill="#E9C46A"/>
+  <text x="240" y="520" text-anchor="middle" font-family="serif" font-size="18" font-weight="700" fill="#1D3557">TÚI THỔ CẨM TÂY BẮC</text>
+</svg>

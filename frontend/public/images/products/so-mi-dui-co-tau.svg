@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 560" fill="none">
+  <rect width="480" height="560" rx="24" fill="#F7F4EC"/>
+  <circle cx="240" cy="255" r="155" fill="#E6DEC8" opacity="0.55"/>
+  <!-- Sơ mi đũi cổ tàu -->
+  <path d="M192 128 L112 162 L96 340 L140 348 L166 225 L166 448 L314 448 L314 225 L340 348 L384 340 L368 162 L288 128 Z" fill="#EDE5D2" stroke="#CBBBA0" stroke-width="2"/>
+  <!-- Cổ tàu -->
+  <rect x="212" y="114" width="56" height="20" rx="4" fill="#DDD2B8" stroke="#B6A382" stroke-width="1.5"/>
+  <!-- Nẹp nút gỗ -->
+  <line x1="240" y1="134" x2="240" y2="448" stroke="#CBBBA0" stroke-width="2"/>
+  <circle cx="240" cy="170" r="4.5" fill="#8D6E48"/>
+  <circle cx="240" cy="215" r="4.5" fill="#8D6E48"/>
+  <circle cx="240" cy="260" r="4.5" fill="#8D6E48"/>
+  <circle cx="240" cy="305" r="4.5" fill="#8D6E48"/>
+  <circle cx="240" cy="350" r="4.5" fill="#8D6E48"/>
+  <rect x="262" y="210" width="36" height="42" rx="4" stroke="#B6A382" stroke-width="1.5" fill="#E5DCC7"/>
+  <text x="240" y="520" text-anchor="middle" font-family="serif" font-size="18" font-weight="700" fill="#5A4632">SƠ MI ĐŨI CỔ TÀU</text>
+</svg>

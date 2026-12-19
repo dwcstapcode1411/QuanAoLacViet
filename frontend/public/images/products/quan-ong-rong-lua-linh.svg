@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 560" fill="none">
+  <rect width="480" height="560" rx="24" fill="#F8F5EF"/>
+  <circle cx="240" cy="255" r="155" fill="#E8E0D1" opacity="0.55"/>
+  <!-- Quần ống rộng lụa lĩnh -->
+  <rect x="172" y="128" width="136" height="22" rx="4" fill="#D5C8B0"/>
+  <path d="M172 150 L132 452 L226 452 L240 245 L254 452 L348 452 L308 150 Z" fill="#EAE0CE" stroke="#C5B69C" stroke-width="2"/>
+  <line x1="196" y1="150" x2="180" y2="452" stroke="#D2C4AC" stroke-width="1.5"/>
+  <line x1="284" y1="150" x2="300" y2="452" stroke="#D2C4AC" stroke-width="1.5"/>
+  <text x="240" y="520" text-anchor="middle" font-family="serif" font-size="18" font-weight="700" fill="#5A4B38">QUẦN ỐNG RỘNG LỤA LĨNH</text>
+</svg>

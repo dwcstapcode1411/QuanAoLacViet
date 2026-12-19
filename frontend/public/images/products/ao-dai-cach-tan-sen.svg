@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 560" fill="none">
+  <rect width="480" height="560" rx="24" fill="#FFF5F7"/>
+  <circle cx="240" cy="245" r="160" fill="#F9DCE4" opacity="0.5"/>
+  <!-- Áo dài cách tân dáng suông -->
+  <path d="M196 125 L140 150 L118 280 L160 292 L175 215 L165 465 L315 465 L305 215 L320 292 L362 280 L340 150 L284 125 Z" fill="#D97288"/>
+  <path d="M210 125 Q240 152 270 125" stroke="#FFF5F7" stroke-width="8" fill="none"/>
+  <!-- Họa tiết hoa sen vẽ tay -->
+  <g transform="translate(240 300)">
+    <path d="M0 -42 C18 -18 18 12 0 28 C-18 12 -18 -18 0 -42 Z" fill="#FDE8EE"/>
+    <path d="M-8 -28 C-34 -18 -38 14 -12 28 Z" fill="#F7C5D2"/>
+    <path d="M8 -28 C34 -18 38 14 12 28 Z" fill="#F7C5D2"/>
+    <path d="M-24 28 Q0 42 24 28" stroke="#A7C957" stroke-width="4" stroke-linecap="round"/>
+  </g>
+  <text x="240" y="520" text-anchor="middle" font-family="serif" font-size="18" font-weight="700" fill="#8C2F47">ÁO DÀI CÁCH TÂN HOA SEN</text>
+</svg>

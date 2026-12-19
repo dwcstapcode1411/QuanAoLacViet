@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 560" fill="none">
+  <rect width="480" height="560" rx="24" fill="#FCF5F2"/>
+  <circle cx="240" cy="260" r="155" fill="#F0D9D1" opacity="0.5"/>
+  <!-- Mấn đội đầu nhung the đính ngọc trai -->
+  <path d="M105 320 C115 160 365 160 375 320 C335 280 145 280 105 320 Z" fill="#7D1924"/>
+  <path d="M125 305 C140 185 340 185 355 305" stroke="#D4AF37" stroke-width="4" fill="none"/>
+  <!-- Dải ngọc trai -->
+  <circle cx="155" cy="255" r="7" fill="#FAF6F0" stroke="#D4AF37" stroke-width="1.5"/>
+  <circle cx="182" cy="228" r="8" fill="#FAF6F0" stroke="#D4AF37" stroke-width="1.5"/>
+  <circle cx="212" cy="212" r="9" fill="#FAF6F0" stroke="#D4AF37" stroke-width="1.5"/>
+  <circle cx="240" cy="206" r="11" fill="#FAF6F0" stroke="#D4AF37" stroke-width="2"/>
+  <circle cx="268" cy="212" r="9" fill="#FAF6F0" stroke="#D4AF37" stroke-width="1.5"/>
+  <circle cx="298" cy="228" r="8" fill="#FAF6F0" stroke="#D4AF37" stroke-width="1.5"/>
+  <circle cx="325" cy="255" r="7" fill="#FAF6F0" stroke="#D4AF37" stroke-width="1.5"/>
+  <!-- Khuy ngọc hoa mai chính giữa -->
+  <circle cx="240" cy="250" r="12" fill="#D4AF37"/>
+  <circle cx="240" cy="250" r="6" fill="#FAF6F0"/>
+  <text x="240" y="520" text-anchor="middle" font-family="serif" font-size="18" font-weight="700" fill="#7D1924">MẤN NHUNG ĐÍNH NGỌC TRAI</text>
+</svg>

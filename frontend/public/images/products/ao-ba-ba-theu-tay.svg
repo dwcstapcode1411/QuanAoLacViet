@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 560" fill="none">
+  <rect width="480" height="560" rx="24" fill="#F6EFE9"/>
+  <circle cx="240" cy="250" r="155" fill="#E3D2C3" opacity="0.5"/>
+  <!-- Áo bà ba cách điệu -->
+  <path d="M196 135 L125 168 L112 315 L154 322 L170 225 L162 435 Q200 452 240 438 Q280 452 318 435 L310 225 L326 322 L368 315 L355 168 L284 135 Q240 165 196 135 Z" fill="#6D4C3D"/>
+  <!-- Khuy bấm thêu hoa sen dọc thân -->
+  <line x1="240" y1="162" x2="240" y2="438" stroke="#E6CCB2" stroke-width="2"/>
+  <circle cx="240" cy="195" r="3.5" fill="#F3D5B5"/>
+  <circle cx="240" cy="230" r="3.5" fill="#F3D5B5"/>
+  <circle cx="240" cy="265" r="3.5" fill="#F3D5B5"/>
+  <circle cx="240" cy="300" r="3.5" fill="#F3D5B5"/>
+  <!-- Hai túi vuông truyền thống -->
+  <rect x="180" y="340" width="44" height="48" rx="8" fill="#5B3D30" stroke="#D4A373" stroke-width="1.5"/>
+  <rect x="256" y="340" width="44" height="48" rx="8" fill="#5B3D30" stroke="#D4A373" stroke-width="1.5"/>
+  <text x="240" y="520" text-anchor="middle" font-family="serif" font-size="18" font-weight="700" fill="#4A3226">ÁO BÀ BA THÊU TAY</text>
+</svg>

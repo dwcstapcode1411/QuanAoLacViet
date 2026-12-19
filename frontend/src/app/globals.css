@@ -1,0 +1,44 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg-cream: #faf7f2;
+  --ink: #1f2937;
+  --crimson: #8b261d;
+  --gold: #c59b27;
+}
+
+body {
+  background-color: var(--bg-cream);
+  color: var(--ink);
+  font-feature-settings: "kern" 1, "liga" 1;
+}
+
+/* Subtle heritage Dong Son dot pattern */
+.bg-heritage-pattern {
+  background-image: radial-gradient(rgba(139, 38, 29, 0.07) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+@layer components {
+  .card-lac {
+    @apply rounded-3xl border border-stone-200 bg-white shadow-sm;
+  }
+
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-2xl bg-lac-crimson px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-lac-terracotta disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .btn-outline {
+    @apply inline-flex items-center justify-center gap-2 rounded-2xl border border-stone-300 bg-white px-4 py-2.5 text-sm font-bold text-lac-ink shadow-sm transition hover:border-lac-crimson hover:bg-lac-sand hover:text-lac-crimson disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .input-lac {
+    @apply w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-lac-ink outline-none transition placeholder:text-stone-400 focus:border-lac-crimson focus:ring-2 focus:ring-lac-crimson/15;
+  }
+
+  .label-lac {
+    @apply mb-1.5 block text-xs font-bold text-stone-700;
+  }
+}

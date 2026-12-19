@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 560" fill="none">
+  <rect width="480" height="560" rx="24" fill="#F6F3EE"/>
+  <circle cx="240" cy="255" r="155" fill="#E4DDD2" opacity="0.5"/>
+  <!-- T-shirt silhouette -->
+  <path d="M185 130 L105 165 L128 245 L168 232 L168 445 L312 445 L312 232 L352 245 L375 165 L295 130 Q240 165 185 130 Z" fill="#232326"/>
+  <path d="M185 130 Q240 165 295 130" stroke="#D4AF37" stroke-width="3" fill="none"/>
+  <!-- Mặt Trống Đồng Đông Sơn -->
+  <g transform="translate(240 275)" stroke="#D4AF37" fill="none">
+    <circle r="62" stroke-width="2.5"/>
+    <circle r="48" stroke-width="1.5" stroke-dasharray="4 4"/>
+    <circle r="32" stroke-width="2"/>
+    <circle r="12" fill="#D4AF37"/>
+    <!-- Tia mặt trời -->
+    <path d="M0 -32 L5 -14 L-5 -14 Z" fill="#D4AF37"/>
+    <path d="M0 32 L5 14 L-5 14 Z" fill="#D4AF37"/>
+    <path d="M-32 0 L-14 5 L-14 -5 Z" fill="#D4AF37"/>
+    <path d="M32 0 L14 5 L14 -5 Z" fill="#D4AF37"/>
+    <path d="M-23 -23 L-8 -13 L-13 -8 Z" fill="#D4AF37"/>
+    <path d="M23 -23 L8 -13 L13 -8 Z" fill="#D4AF37"/>
+    <path d="M-23 23 L-8 13 L-13 8 Z" fill="#D4AF37"/>
+    <path d="M23 23 L8 13 L13 8 Z" fill="#D4AF37"/>
+  </g>
+  <text x="240" y="520" text-anchor="middle" font-family="serif" font-size="18" font-weight="700" fill="#232326">ÁO PHÔNG TRỐNG ĐỒNG</text>
+</svg>

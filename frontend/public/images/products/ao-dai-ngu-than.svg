@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 560" fill="none">
+  <rect width="480" height="560" rx="24" fill="#F4F7F3"/>
+  <circle cx="240" cy="245" r="160" fill="#D8E2DC" opacity="0.55"/>
+  <!-- Áo dài ngũ thân tay chẽn -->
+  <path d="M195 120 L130 148 L95 320 L138 332 L168 210 L158 475 L322 475 L312 210 L342 332 L385 320 L350 148 L285 120 Z" fill="#2D5A4C"/>
+  <!-- Cổ đứng truyền thống -->
+  <rect x="215" y="106" width="50" height="22" rx="4" fill="#1F4035"/>
+  <!-- Tà hò cài khuy đồng bên phải -->
+  <path d="M240 128 L292 178 L292 475" stroke="#E9C46A" stroke-width="2.5" fill="none"/>
+  <circle cx="292" cy="185" r="4" fill="#E9C46A"/>
+  <circle cx="292" cy="215" r="4" fill="#E9C46A"/>
+  <circle cx="292" cy="245" r="4" fill="#E9C46A"/>
+  <circle cx="292" cy="275" r="4" fill="#E9C46A"/>
+  <circle cx="292" cy="305" r="4" fill="#E9C46A"/>
+  <!-- Xẻ tà nhẹ -->
+  <line x1="175" y1="320" x2="175" y2="475" stroke="#F4F7F3" stroke-width="3"/>
+  <line x1="305" y1="320" x2="305" y2="475" stroke="#F4F7F3" stroke-width="3"/>
+  <text x="240" y="520" text-anchor="middle" font-family="serif" font-size="18" font-weight="700" fill="#1F4035">ÁO DÀI NGŨ THÂN TAY CHẼN</text>
+</svg>

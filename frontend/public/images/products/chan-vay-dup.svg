@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 560" fill="none">
+  <rect width="480" height="560" rx="24" fill="#F4F1EC"/>
+  <circle cx="240" cy="255" r="155" fill="#DFD8CE" opacity="0.55"/>
+  <!-- Chân váy đụp xếp ly -->
+  <path d="M180 140 L300 140 L365 445 Q240 468 115 445 Z" fill="#2B2D2F"/>
+  <!-- Cạp váy buộc dải lụa -->
+  <rect x="176" y="132" width="128" height="24" rx="4" fill="#8C2F39"/>
+  <path d="M270 156 L295 235" stroke="#8C2F39" stroke-width="8" stroke-linecap="round"/>
+  <path d="M262 156 L274 225" stroke="#B23A48" stroke-width="7" stroke-linecap="round"/>
+  <!-- Nếp ly dọc -->
+  <line x1="205" y1="156" x2="170" y2="448" stroke="#45484B" stroke-width="2"/>
+  <line x1="240" y1="156" x2="240" y2="454" stroke="#45484B" stroke-width="2"/>
+  <line x1="275" y1="156" x2="310" y2="448" stroke="#45484B" stroke-width="2"/>
+  <text x="240" y="520" text-anchor="middle" font-family="serif" font-size="18" font-weight="700" fill="#2B2D2F">CHÂN VÁY ĐỤP XẾP LY</text>
+</svg>

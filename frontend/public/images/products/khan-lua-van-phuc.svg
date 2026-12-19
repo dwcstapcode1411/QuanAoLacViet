@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 560" fill="none">
+  <rect width="480" height="560" rx="24" fill="#FFF9EC"/>
+  <circle cx="240" cy="250" r="155" fill="#F4DFB6" opacity="0.5"/>
+  <!-- Khăn lụa Vạn Phúc xếp mềm -->
+  <path d="M130 160 C190 120 290 120 350 160 C370 250 345 360 320 430 C275 405 225 450 175 425 C140 340 115 245 130 160 Z" fill="#E09F3E"/>
+  <path d="M150 185 C200 155 280 155 330 185" stroke="#FFF3D6" stroke-width="3" stroke-dasharray="6 6"/>
+  <path d="M165 390 C215 415 265 375 310 400" stroke="#FFF3D6" stroke-width="3" stroke-dasharray="6 6"/>
+  <!-- Họa tiết hoa cúc Vạn Phúc -->
+  <g transform="translate(240 280)" fill="#FFF3D6" opacity="0.9">
+    <circle r="14"/>
+    <ellipse cx="0" cy="-32" rx="8" ry="18"/>
+    <ellipse cx="0" cy="32" rx="8" ry="18"/>
+    <ellipse cx="-32" cy="0" rx="18" ry="8"/>
+    <ellipse cx="32" cy="0" rx="18" ry="8"/>
+    <ellipse cx="-22" cy="-22" rx="12" ry="12"/>
+    <ellipse cx="22" cy="-22" rx="12" ry="12"/>
+    <ellipse cx="-22" cy="22" rx="12" ry="12"/>
+    <ellipse cx="22" cy="22" rx="12" ry="12"/>
+  </g>
+  <text x="240" y="520" text-anchor="middle" font-family="serif" font-size="18" font-weight="700" fill="#7B4B12">KHĂN LỤA VẠN PHÚC</text>
+</svg>
