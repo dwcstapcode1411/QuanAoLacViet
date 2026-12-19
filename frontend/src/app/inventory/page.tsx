@@ -181,7 +181,7 @@ export default function InventoryManagerPage() {
     if (!adjustReason.trim()) {
       setFeedback({
         type: 'err',
-        text: 'Bắt buộc phải nhập lý do kiểm kê để lưu nhật ký kiểm toán (audit_logs).',
+        text: 'Bắt buộc phải nhập lý do kiểm kê trước khi lưu.',
       });
       return;
     }

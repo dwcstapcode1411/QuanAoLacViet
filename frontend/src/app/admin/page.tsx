@@ -273,7 +273,7 @@ export default function AdminPage() {
               }`}
             >
               <Settings className="h-4 w-4" />
-              Tab 2 — Cấu hình Tham số Hệ thống
+              Cấu hình Tham số Hệ thống
             </button>
             <button
               type="button"
@@ -285,7 +285,7 @@ export default function AdminPage() {
               }`}
             >
               <FileText className="h-4 w-4" />
-              Tab 3 — Nhật ký Kiểm toán ({auditLogs.length})
+              Nhật ký Kiểm toán ({auditLogs.length})
             </button>
           </div>
         </div>
@@ -698,7 +698,7 @@ export default function AdminPage() {
                   }}
                   className="btn-outline py-2.5 text-xs"
                 >
-                  Reset
+                  Đặt lại
                 </button>
               </div>
             </div>
