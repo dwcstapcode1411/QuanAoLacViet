@@ -61,7 +61,7 @@ INSERT INTO role_permissions (role_id, permission_id) VALUES
 -- 3. Users (9 tài khoản mẫu - mật khẩu đều là 123456)
 -- ----------------------------------------------------------------------------
 INSERT INTO users (id, role_id, full_name, email, phone, password_hash, is_active) VALUES
-  (1, 1, 'Phạm Đức Anh (Admin)', 'admin@lacviet.vn', '0901000001', '$2a$10$C43GLLcpZE9MnV5k6.8TROET7tmbfOwaOMKAMNOrClRUf59GNfeDG', TRUE),
+  (1, 1, 'Nguyễn Bình Đức', 'admin@lacviet.vn', '0901000001', '$2a$10$C43GLLcpZE9MnV5k6.8TROET7tmbfOwaOMKAMNOrClRUf59GNfeDG', TRUE),
   (2, 2, 'Nguyễn Minh Quân (Chủ Shop)', 'owner@lacviet.vn', '0901000002', '$2a$10$C43GLLcpZE9MnV5k6.8TROET7tmbfOwaOMKAMNOrClRUf59GNfeDG', TRUE),
   (3, 3, 'Vũ Thanh Tùng (Quản lý Kho)', 'inv_manager@lacviet.vn', '0901000003', '$2a$10$C43GLLcpZE9MnV5k6.8TROET7tmbfOwaOMKAMNOrClRUf59GNfeDG', TRUE),
   (4, 4, 'Đỗ Hoàng Nam (NV Kho)', 'warehouse@lacviet.vn', '0901000004', '$2a$10$C43GLLcpZE9MnV5k6.8TROET7tmbfOwaOMKAMNOrClRUf59GNfeDG', TRUE),
