@@ -1,4 +1,4 @@
-import mysql, { PoolConnection, PoolOptions } from 'mysql2/promise';
+import mysql, { PoolConnection, PoolOptions, RowDataPacket } from 'mysql2/promise';
 import { env } from './env';
 
 export interface ResolvedDbConfig {
@@ -90,6 +90,51 @@ export async function withTransaction<T>(
   }
 }
 
+export async function ensureSchemaUpgrades(): Promise<void> {
+  try {
+    const [pImg] = await pool.query<RowDataPacket[]>(
+      `SHOW COLUMNS FROM products LIKE 'image_url'`
+    );
+    if (pImg.length > 0 && !String(pImg[0].Type).toLowerCase().includes('mediumtext')) {
+      await pool.query(`ALTER TABLE products MODIFY COLUMN image_url MEDIUMTEXT NULL`);
+    }
+
+    const [pvImg] = await pool.query<RowDataPacket[]>(
+      `SHOW COLUMNS FROM product_variants LIKE 'image_url'`
+    );
+    if (pvImg.length === 0) {
+      await pool.query(
+        `ALTER TABLE product_variants ADD COLUMN image_url MEDIUMTEXT NULL AFTER qr_token`
+      );
+    } else if (!String(pvImg[0].Type).toLowerCase().includes('mediumtext')) {
+      await pool.query(`ALTER TABLE product_variants MODIFY COLUMN image_url MEDIUMTEXT NULL`);
+    }
+
+    const [pvSize] = await pool.query<RowDataPacket[]>(
+      `SHOW COLUMNS FROM product_variants LIKE 'size'`
+    );
+    if (pvSize.length > 0 && !String(pvSize[0].Type).toLowerCase().includes('freesize')) {
+      await pool.query(
+        `ALTER TABLE product_variants MODIFY COLUMN size ENUM('S', 'M', 'L', 'XL', 'Freesize') NOT NULL`
+      );
+    }
+
+    const [cpPhotos] = await pool.query<RowDataPacket[]>(
+      `SHOW COLUMNS FROM customer_profiles LIKE 'saved_tryon_photos'`
+    );
+    if (cpPhotos.length === 0) {
+      await pool.query(
+        `ALTER TABLE customer_profiles ADD COLUMN saved_tryon_photos MEDIUMTEXT NULL AFTER preferred_size`
+      );
+    }
+  } catch (err) {
+    console.warn(
+      '[DB] Schema upgrade check skipped/warn:',
+      err instanceof Error ? err.message : err
+    );
+  }
+}
+
 export async function waitForDatabase(maxRetries = 15, delayMs = 2000): Promise<void> {
   for (let attempt = 1; attempt <= maxRetries; attempt++) {
     try {
@@ -101,6 +146,7 @@ export async function waitForDatabase(maxRetries = 15, delayMs = 2000): Promise<
           dbConfig.useSsl ? ' (SSL)' : ''
         }`
       );
+      await ensureSchemaUpgrades();
       return;
     } catch (err) {
       console.warn(

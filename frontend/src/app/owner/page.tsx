@@ -17,6 +17,7 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import RoleGate from '@/components/RoleGate';
+import ProductFormModal from '@/components/ProductFormModal';
 import { useApp } from '@/context/AppContext';
 import { apiFetch } from '@/lib/api';
 import {
@@ -26,7 +27,7 @@ import {
   PROMO_SCOPE_LABEL,
   TIER_LABEL,
 } from '@/lib/format';
-import { ListingType, LoyaltyTier, Promotion } from '@/types';
+import { Category, ListingType, LoyaltyTier, Product, Promotion } from '@/types';
 
 interface OwnerStatsResponse {
   revenue_streams: {
@@ -92,6 +93,10 @@ export default function OwnerDashboardPage() {
   const { user } = useApp();
   const [stats, setStats] = useState<OwnerStatsResponse | null>(null);
   const [promotions, setPromotions] = useState<Promotion[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [productModalOpen, setProductModalOpen] = useState(false);
+  const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(
     null
   );
@@ -111,12 +116,16 @@ export default function OwnerDashboardPage() {
 
   const loadOwnerData = useCallback(async () => {
     try {
-      const [statsRes, promoRes] = await Promise.all([
+      const [statsRes, promoRes, prodRes, catRes] = await Promise.all([
         apiFetch<OwnerStatsResponse>('/api/dashboard/owner-stats'),
         apiFetch<{ promotions: Promotion[] }>('/api/promotions?all=true'),
+        apiFetch<{ products: Product[] }>('/api/products?includeInactive=true'),
+        apiFetch<{ categories: Category[] }>('/api/catalog/categories'),
       ]);
       setStats(statsRes);
       setPromotions(promoRes.promotions || []);
+      setProducts(prodRes.products || []);
+      setCategories(catRes.categories || []);
     } catch (err) {
       console.error(err);
     }
@@ -507,6 +516,72 @@ export default function OwnerDashboardPage() {
           </div>
         )}
 
+        {/* Product Gallery & Per-Color Image Management */}
+        <div className="card-lac p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="flex items-center gap-2 font-serif text-lg font-bold text-lac-crimson">
+                <Package className="h-5 w-5 text-lac-gold" />
+                Quản Lý Trang Phục, Ảnh Theo Màu &amp; Kích Cỡ ({products.length})
+              </h2>
+              <p className="mt-0.5 text-xs text-stone-500">
+                Thay ảnh chụp thực tế theo từng màu sắc, thêm mới hoặc chỉnh sửa size S–Freesize trực tiếp.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setEditingProduct(null);
+                setProductModalOpen(true);
+              }}
+              className="btn-primary text-xs"
+            >
+              <Plus className="h-4 w-4" />
+              Thêm sản phẩm mới
+            </button>
+          </div>
+
+          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {products.map((prod) => {
+              const uniqueColors = Array.from(
+                new Set((prod.variants || []).map((v) => v.color).filter(Boolean))
+              );
+              return (
+                <div
+                  key={prod.id}
+                  className="flex items-center gap-3 rounded-2xl border border-stone-200 bg-lac-cream/35 p-3"
+                >
+                  <img
+                    src={prod.image_url || '/images/products/ao-dai-ngu-than.svg'}
+                    alt={prod.name}
+                    className="h-20 w-16 shrink-0 rounded-xl border border-stone-200 bg-white object-cover"
+                  />
+                  <div className="min-w-0 flex-1 text-xs">
+                    <div className="font-mono text-[10px] font-bold text-lac-crimson">
+                      {prod.sku_prefix}
+                    </div>
+                    <div className="truncate font-bold text-lac-ink">{prod.name}</div>
+                    <div className="mt-0.5 text-[11px] text-stone-500">
+                      {uniqueColors.length} màu • Tồn: {prod.total_available}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingProduct(prod);
+                        setProductModalOpen(true);
+                      }}
+                      className="mt-2 inline-flex items-center gap-1 rounded-lg border border-stone-200 bg-white px-2.5 py-1 text-[11px] font-bold text-lac-crimson hover:bg-lac-crimson hover:text-white"
+                    >
+                      <Edit3 className="h-3 w-3" />
+                      Sửa / Đổi ảnh
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
         {/* Holiday Promotions CRUD */}
         <div className="grid gap-6 lg:grid-cols-12">
           <form
@@ -736,6 +811,16 @@ export default function OwnerDashboardPage() {
             </div>
           </div>
         </div>
+        <ProductFormModal
+          open={productModalOpen}
+          editingProduct={editingProduct}
+          categories={categories}
+          onClose={() => setProductModalOpen(false)}
+          onSaved={async (msg) => {
+            setFeedback({ type: 'ok', text: msg });
+            await loadOwnerData();
+          }}
+        />
       </div>
     </RoleGate>
   );

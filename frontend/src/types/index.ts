@@ -19,7 +19,7 @@ export type BodyShape =
   | 'APPLE';
 export type LoyaltyTier = 'BRONZE' | 'SILVER' | 'GOLD';
 export type ListingType = 'SALE_ONLY' | 'RENT_ONLY' | 'BOTH';
-export type VariantSize = 'S' | 'M' | 'L' | 'XL';
+export type VariantSize = 'S' | 'M' | 'L' | 'XL' | 'Freesize';
 
 export interface CustomerProfile {
   gender: Gender | null;
@@ -28,6 +28,7 @@ export interface CustomerProfile {
   skin_undertone: SkinUndertone | null;
   body_shape: BodyShape | null;
   preferred_size: string | null;
+  saved_tryon_photos?: string[];
   updated_at?: string;
 }
 
@@ -76,6 +77,7 @@ export interface ProductVariant {
   sku: string;
   color: string;
   size: VariantSize;
+  image_url?: string | null;
   available_qty: number;
   rented_qty: number;
   laundry_qty: number;

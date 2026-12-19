@@ -144,6 +144,7 @@ CREATE TABLE customer_profiles (
   skin_undertone ENUM('WARM', 'COOL', 'NEUTRAL') NULL,
   body_shape ENUM('HOURGLASS', 'PEAR', 'RECTANGLE', 'INVERTED_TRIANGLE', 'APPLE') NULL,
   preferred_size VARCHAR(10) NULL,
+  saved_tryon_photos MEDIUMTEXT NULL,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   CONSTRAINT fk_profiles_user FOREIGN KEY (user_id)
     REFERENCES users (id) ON DELETE CASCADE ON UPDATE CASCADE,
@@ -208,7 +209,7 @@ CREATE TABLE products (
   deposit_amount DECIMAL(10,2) NOT NULL DEFAULT 0.00,
   material VARCHAR(150) NULL,
   cultural_story TEXT NULL,
-  image_url VARCHAR(500) NULL,
+  image_url MEDIUMTEXT NULL,
   is_active BOOLEAN NOT NULL DEFAULT TRUE,
   CONSTRAINT uq_products_sku_prefix UNIQUE (sku_prefix),
   CONSTRAINT fk_products_category FOREIGN KEY (category_id)
@@ -224,7 +225,7 @@ CREATE TABLE product_variants (
   product_id INT NOT NULL,
   sku VARCHAR(60) NOT NULL,
   color VARCHAR(60) NOT NULL,
-  size ENUM('S', 'M', 'L', 'XL') NOT NULL,
+  size ENUM('S', 'M', 'L', 'XL', 'Freesize') NOT NULL,
   available_qty INT NOT NULL DEFAULT 0,
   rented_qty INT NOT NULL DEFAULT 0,
   laundry_qty INT NOT NULL DEFAULT 0,
@@ -232,6 +233,7 @@ CREATE TABLE product_variants (
   body_shape_tags VARCHAR(255) NULL,
   undertone_tags VARCHAR(255) NULL,
   qr_token VARCHAR(100) NOT NULL,
+  image_url MEDIUMTEXT NULL,
   CONSTRAINT uq_variants_sku UNIQUE (sku),
   CONSTRAINT uq_variants_qr_token UNIQUE (qr_token),
   CONSTRAINT fk_variants_product FOREIGN KEY (product_id)

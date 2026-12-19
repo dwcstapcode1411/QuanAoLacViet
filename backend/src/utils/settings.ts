@@ -78,3 +78,49 @@ export async function recordInventoryTransaction(
     ]
   );
 }
+
+export function parseSavedTryonPhotos(raw: unknown): string[] {
+  if (Array.isArray(raw)) {
+    return raw
+      .filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+      .map((x) => x.trim())
+      .slice(0, 4);
+  }
+  if (typeof raw === 'string' && raw.trim()) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        return parsed
+          .filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+          .map((x) => x.trim())
+          .slice(0, 4);
+      }
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
+
+export async function saveTryonPhotoToProfile(
+  userId: number,
+  photoDataUrl: string
+): Promise<string[]> {
+  const clean = photoDataUrl.trim();
+  if (!clean) return [];
+
+  const [rows] = await pool.query<RowDataPacket[]>(
+    `SELECT saved_tryon_photos FROM customer_profiles WHERE user_id = ? LIMIT 1`,
+    [userId]
+  );
+  const existing = rows.length > 0 ? parseSavedTryonPhotos(rows[0].saved_tryon_photos) : [];
+  const next = [clean, ...existing.filter((p) => p !== clean)].slice(0, 4);
+
+  await pool.query(
+    `INSERT INTO customer_profiles (user_id, saved_tryon_photos)
+     VALUES (?, ?)
+     ON DUPLICATE KEY UPDATE saved_tryon_photos = VALUES(saved_tryon_photos)`,
+    [userId, JSON.stringify(next)]
+  );
+  return next;
+}

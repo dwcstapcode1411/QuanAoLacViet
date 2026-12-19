@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import RoleGate from '@/components/RoleGate';
+import ProductFormModal from '@/components/ProductFormModal';
 import { useApp } from '@/context/AppContext';
 import { apiFetch } from '@/lib/api';
 import {
@@ -30,7 +31,6 @@ import {
   ListingType,
   Product,
   ProductVariant,
-  VariantSize,
 } from '@/types';
 
 interface VariantWithProduct extends ProductVariant {
@@ -64,21 +64,6 @@ export default function InventoryManagerPage() {
   // Product Create / Edit Modal
   const [productModalOpen, setProductModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
-  const [pCategoryId, setPCategoryId] = useState<number>(1);
-  const [pSkuPrefix, setPSkuPrefix] = useState('');
-  const [pName, setPName] = useState('');
-  const [pListingType, setPListingType] = useState<ListingType>('BOTH');
-  const [pBasePrice, setPBasePrice] = useState(950000);
-  const [pRentalPrice, setPRentalPrice] = useState(150000);
-  const [pDeposit, setPDeposit] = useState(500000);
-  const [pMaterial, setPMaterial] = useState('Lụa tơ tằm Vạn Phúc');
-  const [pStory, setPStory] = useState('');
-  const [pActive, setPActive] = useState(true);
-  // New variant initial spec (when adding a new product)
-  const [pInitColor, setPInitColor] = useState('Đỏ son');
-  const [pInitSize, setPInitSize] = useState<VariantSize>('M');
-  const [pInitQty, setPInitQty] = useState(5);
-  const [pInitMinAlert, setPInitMinAlert] = useState(3);
 
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(
     null
@@ -93,9 +78,6 @@ export default function InventoryManagerPage() {
       ]);
       setProducts(prodRes.products || []);
       setCategories(catRes.categories || []);
-      if (catRes.categories?.[0]) {
-        setPCategoryId((prev) => prev || catRes.categories[0].id);
-      }
       setTransactions(txRes.transactions || []);
     } catch (err) {
       console.error(err);
@@ -206,95 +188,12 @@ export default function InventoryManagerPage() {
 
   const openCreateProduct = () => {
     setEditingProduct(null);
-    setPCategoryId(categories[0]?.id || 1);
-    setPSkuPrefix('');
-    setPName('');
-    setPListingType('BOTH');
-    setPBasePrice(950000);
-    setPRentalPrice(150000);
-    setPDeposit(500000);
-    setPMaterial('Lụa tơ tằm Vạn Phúc');
-    setPStory('');
-    setPActive(true);
-    setPInitColor('Đỏ son');
-    setPInitSize('M');
-    setPInitQty(5);
-    setPInitMinAlert(3);
     setProductModalOpen(true);
   };
 
   const openEditProduct = (p: Product) => {
     setEditingProduct(p);
-    setPCategoryId(p.category_id);
-    setPSkuPrefix(p.sku_prefix);
-    setPName(p.name);
-    setPListingType(p.listing_type);
-    setPBasePrice(Number(p.base_price));
-    setPRentalPrice(Number(p.rental_price_per_day));
-    setPDeposit(Number(p.deposit_amount));
-    setPMaterial(p.material || '');
-    setPStory(p.cultural_story || '');
-    setPActive(Boolean(p.is_active));
     setProductModalOpen(true);
-  };
-
-  const submitProduct = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setFeedback(null);
-    try {
-      if (editingProduct) {
-        const res = await apiFetch<{ message: string }>(
-          `/api/products/${editingProduct.id}`,
-          {
-            method: 'PUT',
-            body: JSON.stringify({
-              category_id: pCategoryId,
-              name: pName.trim(),
-              listing_type: pListingType,
-              base_price: Number(pBasePrice),
-              rental_price_per_day: Number(pRentalPrice),
-              deposit_amount: Number(pDeposit),
-              material: pMaterial.trim() || null,
-              cultural_story: pStory.trim() || null,
-              is_active: pActive,
-            }),
-          }
-        );
-        setFeedback({ type: 'ok', text: res.message });
-      } else {
-        const cleanPrefix = pSkuPrefix.trim().toUpperCase();
-        const sku = `${cleanPrefix}-${pInitSize}`;
-        const res = await apiFetch<{ message: string }>('/api/products', {
-          method: 'POST',
-          body: JSON.stringify({
-            category_id: pCategoryId,
-            sku_prefix: cleanPrefix,
-            name: pName.trim(),
-            listing_type: pListingType,
-            base_price: Number(pBasePrice),
-            rental_price_per_day: Number(pRentalPrice),
-            deposit_amount: Number(pDeposit),
-            material: pMaterial.trim() || null,
-            cultural_story: pStory.trim() || null,
-            variants: [
-              {
-                sku,
-                color: pInitColor.trim() || 'Mộc',
-                size: pInitSize,
-                available_qty: Number(pInitQty),
-                min_stock_alert: Number(pInitMinAlert),
-                qr_token: `QR-${sku}`,
-              },
-            ],
-          }),
-        });
-        setFeedback({ type: 'ok', text: res.message });
-      }
-      setProductModalOpen(false);
-      await loadData();
-    } catch (err) {
-      setFeedback({ type: 'err', text: (err as Error).message });
-    }
   };
 
   return (
@@ -609,17 +508,26 @@ export default function InventoryManagerPage() {
                   {products.map((p) => (
                     <tr key={p.id} className="hover:bg-lac-cream/30">
                       <td className="p-3">
-                        <div className="font-mono font-bold text-lac-crimson">
-                          {p.sku_prefix}
-                          {!p.is_active && (
-                            <span className="ml-2 rounded bg-stone-200 px-1.5 py-0.5 text-[10px] text-stone-600">
-                              Ẩn
-                            </span>
-                          )}
-                        </div>
-                        <div className="font-semibold text-lac-ink">{p.name}</div>
-                        <div className="text-[11px] text-stone-500">
-                          {p.category_name} {p.material ? `• ${p.material}` : ''}
+                        <div className="flex items-center gap-3">
+                          <img
+                            src={p.image_url || '/images/products/ao-dai-ngu-than.svg'}
+                            alt={p.name}
+                            className="h-12 w-10 shrink-0 rounded-lg border border-stone-200 object-cover bg-lac-cream"
+                          />
+                          <div>
+                            <div className="font-mono font-bold text-lac-crimson">
+                              {p.sku_prefix}
+                              {!p.is_active && (
+                                <span className="ml-2 rounded bg-stone-200 px-1.5 py-0.5 text-[10px] text-stone-600">
+                                  Ẩn
+                                </span>
+                              )}
+                            </div>
+                            <div className="font-semibold text-lac-ink">{p.name}</div>
+                            <div className="text-[11px] text-stone-500">
+                              {p.category_name} {p.material ? `• ${p.material}` : ''}
+                            </div>
+                          </div>
                         </div>
                       </td>
                       <td className="p-3">
@@ -646,7 +554,7 @@ export default function InventoryManagerPage() {
                           className="inline-flex items-center gap-1 rounded-xl border border-stone-200 bg-white px-3 py-1.5 text-[11px] font-bold text-lac-ink hover:border-lac-crimson hover:text-lac-crimson"
                         >
                           <Edit3 className="h-3.5 w-3.5" />
-                          Sửa sản phẩm &amp; Giá
+                          Sửa / Đổi ảnh
                         </button>
                       </td>
                     </tr>
@@ -826,208 +734,17 @@ export default function InventoryManagerPage() {
           </div>
         )}
 
-        {/* Modal: Create / Edit Product & Price */}
-        {productModalOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
-            <form
-              onSubmit={submitProduct}
-              className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl"
-            >
-              <div className="flex items-center justify-between border-b border-stone-200 pb-3">
-                <h3 className="font-serif text-xl font-bold text-lac-crimson">
-                  {editingProduct
-                    ? `Cập Nhật Sản Phẩm & Giá (${editingProduct.sku_prefix})`
-                    : 'Thêm Sản Phẩm Mới Lên Hệ Thống'}
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => setProductModalOpen(false)}
-                  className="p-1 text-stone-400 hover:text-lac-crimson"
-                >
-                  <X className="h-5 w-5" />
-                </button>
-              </div>
-
-              <div className="mt-4 space-y-3 text-xs">
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div>
-                    <label className="label-lac">Danh mục *</label>
-                    <select
-                      value={pCategoryId}
-                      onChange={(e) => setPCategoryId(Number(e.target.value))}
-                      className="input-lac"
-                    >
-                      {categories.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="label-lac">Mã tiền tố SKU (VD: LV-NC09) *</label>
-                    <input
-                      required
-                      disabled={Boolean(editingProduct)}
-                      value={pSkuPrefix}
-                      onChange={(e) => setPSkuPrefix(e.target.value.toUpperCase())}
-                      placeholder="LV-AD09"
-                      className="input-lac font-mono uppercase disabled:bg-stone-100"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="label-lac">Tên trang phục / sản phẩm *</label>
-                  <input
-                    required
-                    value={pName}
-                    onChange={(e) => setPName(e.target.value)}
-                    placeholder="Áo Giao Lĩnh Hoa Cúc Lụa Vạn Phúc"
-                    className="input-lac"
-                  />
-                </div>
-
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div>
-                    <label className="label-lac">Hình thức kinh doanh</label>
-                    <select
-                      value={pListingType}
-                      onChange={(e) => setPListingType(e.target.value as ListingType)}
-                      className="input-lac"
-                    >
-                      <option value="BOTH">Bán &amp; Cho thuê</option>
-                      <option value="SALE_ONLY">Chỉ bán</option>
-                      <option value="RENT_ONLY">Chỉ cho thuê</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="label-lac">Chất liệu làng nghề</label>
-                    <input
-                      value={pMaterial}
-                      onChange={(e) => setPMaterial(e.target.value)}
-                      className="input-lac"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid gap-3 sm:grid-cols-3">
-                  <div>
-                    <label className="label-lac">Giá bán (VNĐ)</label>
-                    <input
-                      type="number"
-                      min={0}
-                      value={pBasePrice}
-                      onChange={(e) => setPBasePrice(Number(e.target.value))}
-                      className="input-lac font-bold"
-                    />
-                  </div>
-                  <div>
-                    <label className="label-lac">Giá thuê/ngày (VNĐ)</label>
-                    <input
-                      type="number"
-                      min={0}
-                      value={pRentalPrice}
-                      onChange={(e) => setPRentalPrice(Number(e.target.value))}
-                      className="input-lac font-bold"
-                    />
-                  </div>
-                  <div>
-                    <label className="label-lac">Tiền cọc thuê (VNĐ)</label>
-                    <input
-                      type="number"
-                      min={0}
-                      value={pDeposit}
-                      onChange={(e) => setPDeposit(Number(e.target.value))}
-                      className="input-lac font-bold"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="label-lac">Câu chuyện văn hóa &amp; chất liệu Việt</label>
-                  <textarea
-                    rows={3}
-                    value={pStory}
-                    onChange={(e) => setPStory(e.target.value)}
-                    placeholder="Kể nguồn gốc hoa văn, kỹ thuật dệt thủ công..."
-                    className="input-lac"
-                  />
-                </div>
-
-                {editingProduct ? (
-                  <label className="flex items-center gap-2 font-semibold">
-                    <input
-                      type="checkbox"
-                      checked={pActive}
-                      onChange={(e) => setPActive(e.target.checked)}
-                      className="accent-lac-crimson"
-                    />
-                    Đang mở bán / cho thuê công khai
-                  </label>
-                ) : (
-                  <div className="grid gap-3 rounded-2xl border border-stone-200 bg-lac-cream/70 p-3.5 sm:grid-cols-4">
-                    <div>
-                      <label className="label-lac">Màu biến thể đầu</label>
-                      <input
-                        value={pInitColor}
-                        onChange={(e) => setPInitColor(e.target.value)}
-                        className="input-lac"
-                      />
-                    </div>
-                    <div>
-                      <label className="label-lac">Size</label>
-                      <select
-                        value={pInitSize}
-                        onChange={(e) => setPInitSize(e.target.value as VariantSize)}
-                        className="input-lac"
-                      >
-                        {['S', 'M', 'L', 'XL'].map((s) => (
-                          <option key={s} value={s}>
-                            {s}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div>
-                      <label className="label-lac">Tồn ban đầu</label>
-                      <input
-                        type="number"
-                        min={0}
-                        value={pInitQty}
-                        onChange={(e) => setPInitQty(Number(e.target.value))}
-                        className="input-lac"
-                      />
-                    </div>
-                    <div>
-                      <label className="label-lac">Định mức cảnh báo</label>
-                      <input
-                        type="number"
-                        min={1}
-                        value={pInitMinAlert}
-                        onChange={(e) => setPInitMinAlert(Number(e.target.value))}
-                        className="input-lac"
-                      />
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              <div className="mt-5 flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setProductModalOpen(false)}
-                  className="btn-outline text-xs"
-                >
-                  Hủy
-                </button>
-                <button type="submit" className="btn-primary text-xs">
-                  {editingProduct ? 'Lưu cập nhật sản phẩm' : 'Tạo sản phẩm mới'}
-                </button>
-              </div>
-            </form>
-          </div>
-        )}
+        {/* Modal: Create / Edit Product, Per-Color Images & Variants */}
+        <ProductFormModal
+          open={productModalOpen}
+          editingProduct={editingProduct}
+          categories={categories}
+          onClose={() => setProductModalOpen(false)}
+          onSaved={async (msg) => {
+            setFeedback({ type: 'ok', text: msg });
+            await loadData();
+          }}
+        />
       </div>
     </RoleGate>
   );

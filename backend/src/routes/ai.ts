@@ -6,6 +6,7 @@ import { pool } from '../config/db';
 import { env } from '../config/env';
 import { AuthenticatedRequest, optionalAuth, requireAuth } from '../middleware/auth';
 import { BodyShape, Gender, SkinUndertone, VariantSize } from '../types/models';
+import { saveTryonPhotoToProfile } from '../utils/settings';
 
 const router = Router();
 
@@ -48,7 +49,7 @@ const VALID_BODY_SHAPES: BodyShape[] = [
   'INVERTED_TRIANGLE',
   'APPLE',
 ];
-const VALID_SIZES: VariantSize[] = ['S', 'M', 'L', 'XL'];
+const VALID_SIZES: VariantSize[] = ['S', 'M', 'L', 'XL', 'Freesize'];
 
 function normalizeUndertone(val: unknown): SkinUndertone | null {
   if (typeof val !== 'string') return null;
@@ -470,6 +471,7 @@ router.post(
         body_shape_tags: string | null;
         undertone_tags: string | null;
         qr_token: string;
+        variant_image_url: string | null;
         product_name: string;
         sku_prefix: string;
         listing_type: 'SALE_ONLY' | 'RENT_ONLY' | 'BOTH';
@@ -478,7 +480,7 @@ router.post(
         deposit_amount: number;
         material: string | null;
         cultural_story: string | null;
-        image_url: string | null;
+        product_image_url: string | null;
         category_name: string;
         category_slug: string;
       }
@@ -487,9 +489,10 @@ router.post(
         resolvedIntent === 'RENT' ? `('RENT_ONLY', 'BOTH')` : `('SALE_ONLY', 'BOTH')`;
 
       const [rows] = await pool.query<VariantCandidateRow[]>(
-        `SELECT pv.*, p.name AS product_name, p.sku_prefix, p.listing_type,
+        `SELECT pv.*, pv.image_url AS variant_image_url,
+                p.name AS product_name, p.sku_prefix, p.listing_type,
                 p.base_price, p.rental_price_per_day, p.deposit_amount,
-                p.material, p.cultural_story, p.image_url,
+                p.material, p.cultural_story, p.image_url AS product_image_url,
                 c.name AS category_name, c.slug AS category_slug
          FROM product_variants pv
          JOIN products p ON p.id = pv.product_id
@@ -498,6 +501,22 @@ router.post(
            AND p.listing_type IN ${listingTypes}
            AND pv.available_qty > 0`
       );
+
+      // Load all active colors per product so AI cards can switch color for Try-On
+      const [allColorRows] = await pool.query<RowDataPacket[]>(
+        `SELECT pv.product_id, pv.color, COALESCE(MAX(pv.image_url), MAX(p.image_url)) AS color_image_url
+         FROM product_variants pv
+         JOIN products p ON p.id = pv.product_id
+         WHERE p.is_active = TRUE AND pv.available_qty > 0
+         GROUP BY pv.product_id, pv.color
+         ORDER BY pv.product_id ASC, MIN(pv.id) ASC`
+      );
+      const colorsByProduct = new Map<number, Array<{ color: string; image_url: string | null }>>();
+      for (const cr of allColorRows) {
+        const list = colorsByProduct.get(Number(cr.product_id)) ?? [];
+        list.push({ color: String(cr.color), image_url: cr.color_image_url || null });
+        colorsByProduct.set(Number(cr.product_id), list);
+      }
 
       const sizeOrder: VariantSize[] = ['S', 'M', 'L', 'XL'];
       const idealIdx = sizeOrder.indexOf(idealSize);
@@ -518,10 +537,13 @@ router.post(
           reasons.push(`Hợp sắc da ${detectedUndertone}`);
         }
         const vSizeIdx = sizeOrder.indexOf(v.size);
-        if (v.size === idealSize) {
+        if (v.size === 'Freesize') {
+          score += 20;
+          reasons.push('Freesize dễ vừa vóc dáng');
+        } else if (v.size === idealSize) {
           score += 24;
           reasons.push(`Chuẩn size ${idealSize}`);
-        } else if (Math.abs(vSizeIdx - idealIdx) === 1) {
+        } else if (idealIdx >= 0 && vSizeIdx >= 0 && Math.abs(vSizeIdx - idealIdx) === 1) {
           score += 9;
         }
         if (preferredCats.includes(v.category_slug)) {
@@ -540,8 +562,14 @@ router.post(
           intent: resolvedIntent,
         });
 
+        const resolvedImage = v.variant_image_url || v.product_image_url || null;
+
         return {
           ...v,
+          image_url: resolvedImage,
+          available_colors: colorsByProduct.get(Number(v.product_id)) ?? [
+            { color: v.color, image_url: resolvedImage },
+          ],
           match_score: Math.min(99, Math.max(55, score)),
           match_reasons: reasons.length > 0 ? reasons : ['Sẵn sàng tại kho Lạc Việt'],
           outfit_reason: outfitReason,
@@ -586,9 +614,10 @@ router.post(
 
       // Cross-sell: 1 handmade SALE_ONLY accessory in stock
       const [accRows] = await pool.query<VariantCandidateRow[]>(
-        `SELECT pv.*, p.name AS product_name, p.sku_prefix, p.listing_type,
+        `SELECT pv.*, pv.image_url AS variant_image_url,
+                p.name AS product_name, p.sku_prefix, p.listing_type,
                 p.base_price, p.rental_price_per_day, p.deposit_amount,
-                p.material, p.cultural_story, p.image_url,
+                p.material, p.cultural_story, p.image_url AS product_image_url,
                 c.name AS category_name, c.slug AS category_slug
          FROM product_variants pv
          JOIN products p ON p.id = pv.product_id
@@ -662,6 +691,20 @@ router.post(
         );
       }
 
+      const saveNewPhotoToProfile =
+        req.user &&
+        (body.save_new_photo_to_profile === true ||
+          String(body.save_new_photo_to_profile) === 'true');
+
+      if (saveNewPhotoToProfile && base64Data) {
+        const dataUrl = `data:${mimeType};base64,${base64Data}`;
+        await saveTryonPhotoToProfile(req.user!.userId, dataUrl);
+      }
+
+      // Explicitly release raw customer photo bytes from RAM
+      imageBuffer = null;
+      base64Data = null;
+
       res.json({
         log_id: logRes.insertId,
         intent: resolvedIntent,
@@ -675,8 +718,9 @@ router.post(
         face_shape: faceShape,
         recommended_size: idealSize,
         personal_analysis: personalAnalysis,
-        privacy_note:
-          'Ảnh khuôn mặt & dáng người chỉ xử lý trực tiếp trên RAM để AI phân tích và đã được giải phóng tức thì, không lưu xuống ổ cứng hay CSDL.',
+        privacy_note: saveNewPhotoToProfile
+          ? 'Ảnh đã được phân tích trên RAM và lưu bản nén vào Thư viện ảnh Thử đồ AI trong Hồ sơ cá nhân của bạn.'
+          : 'Ảnh khuôn mặt & dáng người chỉ xử lý trực tiếp trên RAM để AI phân tích và đã được giải phóng tức thì, không lưu xuống ổ cứng hay CSDL.',
         advice: {
           undertone_note: UNDERTONE_ADVICE[detectedUndertone],
           body_shape_note: BODY_SHAPE_ADVICE[detectedBodyShape],
@@ -693,6 +737,221 @@ router.post(
       base64Data = null;
       console.error('[AI/RECOMMEND]', err);
       res.status(500).json({ error: 'Không thể chạy phân tích AI Stylist lúc này.' });
+    }
+  }
+);
+
+function extractRasterDataUrl(raw?: string | null): { mimeType: string; data: string } | null {
+  if (!raw || typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  const match = trimmed.match(/^data:(image\/(?:jpeg|jpg|png|webp));base64,(.+)$/i);
+  if (!match) return null;
+  return {
+    mimeType: match[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : match[1].toLowerCase(),
+    data: match[2],
+  };
+}
+
+router.post(
+  '/try-on',
+  parseOptionalMultipart,
+  optionalAuth,
+  async (req: AuthenticatedRequest, res: Response) => {
+    let customerBuffer: Buffer | null = null;
+    let customerBase64: string | null = null;
+    let garmentBase64: string | null = null;
+
+    try {
+      const body = (req.body || {}) as Record<string, unknown>;
+      const productId = Number(body.product_id);
+      if (!Number.isFinite(productId) || productId <= 0) {
+        res.status(400).json({ error: 'Vui lòng chọn sản phẩm cần ghép ảnh mặc thử.' });
+        return;
+      }
+
+      const filesMap = req.files as
+        | { [fieldname: string]: Express.Multer.File[] }
+        | undefined;
+      const uploadedFile = filesMap?.image?.[0] || filesMap?.photo?.[0] || null;
+      let customerMime = 'image/jpeg';
+
+      if (uploadedFile && uploadedFile.buffer?.length) {
+        customerBuffer = uploadedFile.buffer;
+        customerMime = uploadedFile.mimetype || 'image/jpeg';
+        customerBase64 = customerBuffer.toString('base64');
+      } else {
+        const rawCustomer =
+          (typeof body.image_base64 === 'string' && body.image_base64) ||
+          (typeof body.imageBase64 === 'string' && body.imageBase64) ||
+          (typeof body.profile_photo === 'string' && body.profile_photo) ||
+          (typeof body.photo_base64 === 'string' && body.photo_base64) ||
+          '';
+        if (rawCustomer.trim()) {
+          const parsed = extractRasterDataUrl(rawCustomer);
+          if (parsed) {
+            customerMime = parsed.mimeType;
+            customerBase64 = parsed.data;
+          } else {
+            customerBase64 = rawCustomer.trim();
+          }
+        }
+      }
+
+      if (!customerBase64) {
+        res.status(400).json({
+          error: 'Vui lòng tải ảnh chân dung/toàn thân hoặc chọn ảnh từ Hồ sơ cá nhân để ghép mặc thử.',
+        });
+        return;
+      }
+
+      if (!env.geminiApiKey.trim()) {
+        res.status(503).json({
+          error: 'Tính năng ghép ảnh mặc thử AI chưa được cấu hình GEMINI_API_KEY trên máy chủ.',
+        });
+        return;
+      }
+
+      const [productRows] = await pool.query<RowDataPacket[]>(
+        `SELECT p.*, c.name AS category_name
+         FROM products p
+         JOIN categories c ON c.id = p.category_id
+         WHERE p.id = ? AND p.is_active = TRUE
+         LIMIT 1`,
+        [productId]
+      );
+      if (productRows.length === 0) {
+        res.status(404).json({ error: 'Không tìm thấy sản phẩm để mặc thử.' });
+        return;
+      }
+
+      const product = productRows[0];
+      const [variantRows] = await pool.query<RowDataPacket[]>(
+        `SELECT id, color, size, image_url, available_qty
+         FROM product_variants
+         WHERE product_id = ?
+         ORDER BY FIELD(size, 'S', 'M', 'L', 'XL', 'Freesize'), id ASC`,
+        [productId]
+      );
+
+      const requestedColor = typeof body.color === 'string' ? body.color.trim() : '';
+      const matchedVariant =
+        variantRows.find(
+          (v) => requestedColor && String(v.color).trim().toLowerCase() === requestedColor.toLowerCase()
+        ) ||
+        variantRows.find((v) => v.image_url) ||
+        variantRows[0] ||
+        null;
+
+      const chosenColor = requestedColor || matchedVariant?.color || 'Mặc định';
+      const garmentImageSource: string | null =
+        matchedVariant?.image_url || product.image_url || null;
+      const garmentInline = extractRasterDataUrl(garmentImageSource);
+      if (garmentInline) {
+        garmentBase64 = garmentInline.data;
+      }
+
+      const saveNewPhotoToProfile =
+        req.user &&
+        (body.save_new_photo_to_profile === true ||
+          String(body.save_new_photo_to_profile) === 'true');
+      if (saveNewPhotoToProfile) {
+        await saveTryonPhotoToProfile(
+          req.user!.userId,
+          `data:${customerMime};base64,${customerBase64}`
+        );
+      }
+
+      const garmentPromptPart = garmentInline
+        ? `Ảnh thứ hai là mẫu trang phục "${product.name}" (màu sắc: "${chosenColor}", chất liệu: "${product.material || 'vải truyền thống Việt Nam'}"). Hãy giữ đúng kiểu dáng, hoa văn, màu sắc và phom cổ áo của mẫu trang phục trong ảnh sản phẩm.`
+        : `Trang phục cần ghép cho khách hàng mặc: "${product.name}" (${product.category_name}), màu chủ đạo "${chosenColor}", chất liệu "${product.material || 'vải Việt Nam truyền thống'}". Mô tả văn hóa: ${product.cultural_story || 'Trang phục truyền thống & đương đại Việt Nam tinh tế'}.`;
+
+      const ai = new GoogleGenAI({ apiKey: env.geminiApiKey });
+      const parts: Array<
+        | { text: string }
+        | { inlineData: { mimeType: string; data: string } }
+      > = [
+        {
+          text: [
+            'Bạn là nghệ nhân đồ họa & stylist thời trang truyền thống Việt Nam của cửa hàng Quần Áo Lạc Việt.',
+            'Nhiệm vụ: Tạo một bức ảnh chân thực (photorealistic virtual try-on) ghép người khách hàng ở Ảnh 1 mặc bộ trang phục Việt Nam được chỉ định.',
+            'Yêu cầu BẮT BUỘC:',
+            '1. Giữ nguyên hoàn toàn khuôn mặt, đường nét, làn da, kiểu tóc, biểu cảm và tỷ lệ vóc dáng tự nhiên của người trong Ảnh 1.',
+            garmentPromptPart,
+            `2. Thể hiện chân thực sắc màu "${chosenColor}" và độ rủ, nếp gấp vải "${product.material || 'vải tự nhiên'}" trên cơ thể khách hàng.`,
+            '3. Đặt trong bối cảnh ánh sáng studio dịu nhẹ hoặc không gian di sản Việt Nam trang nhã, ảnh sạch đẹp, tự nhiên, không chèn chữ hay watermark.',
+          ].join('\n'),
+        },
+        {
+          inlineData: {
+            mimeType: customerMime,
+            data: customerBase64,
+          },
+        },
+      ];
+
+      if (garmentInline && garmentBase64) {
+        parts.push({
+          inlineData: {
+            mimeType: garmentInline.mimeType,
+            data: garmentBase64,
+          },
+        });
+      }
+
+      const response = await ai.models.generateContent({
+        model: 'gemini-2.5-flash-image',
+        contents: parts,
+        config: {
+          responseModalities: ['IMAGE', 'TEXT'],
+        },
+      });
+
+      const responseParts = response.candidates?.[0]?.content?.parts || [];
+      let outputImage: string | null = null;
+      let outputNote: string | null = null;
+
+      for (const part of responseParts) {
+        if (part.inlineData?.data && !outputImage) {
+          const outMime = part.inlineData.mimeType || 'image/png';
+          outputImage = `data:${outMime};base64,${part.inlineData.data}`;
+        } else if (part.text) {
+          outputNote = part.text.trim();
+        }
+      }
+
+      // Immediately clear customer portrait & garment buffers from RAM
+      customerBuffer = null;
+      customerBase64 = null;
+      garmentBase64 = null;
+
+      if (!outputImage) {
+        res.status(502).json({
+          error:
+            outputNote ||
+            'AI chưa tạo được ảnh mặc thử cho bức ảnh này. Vui lòng thử ảnh chân dung rõ mặt, đủ sáng.',
+        });
+        return;
+      }
+
+      res.json({
+        try_on_image: outputImage,
+        product_id: Number(product.id),
+        product_name: String(product.name),
+        color: chosenColor,
+        note: outputNote,
+        privacy_note:
+          'Ảnh mặc thử được AI tổng hợp trực tiếp trong bộ nhớ RAM và không lưu ảnh gốc lên máy chủ.',
+      });
+    } catch (err) {
+      customerBuffer = null;
+      customerBase64 = null;
+      garmentBase64 = null;
+      console.error('[AI/TRY_ON]', err);
+      const message =
+        err instanceof Error && err.message.includes('API key')
+          ? 'GEMINI_API_KEY không hợp lệ hoặc đã hết hạn mức.'
+          : 'Không thể ghép ảnh mặc thử AI lúc này. Vui lòng thử lại sau.';
+      res.status(500).json({ error: message });
     }
   }
 );

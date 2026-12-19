@@ -5,6 +5,7 @@ import Link from 'next/link';
 import {
   ArrowRight,
   Award,
+  Camera,
   CheckCircle2,
   CreditCard,
   Headset,
@@ -12,12 +13,16 @@ import {
   KeyRound,
   LayoutDashboard,
   Ruler,
+  ShieldCheck,
   Sparkles,
+  Trash2,
   Truck,
+  Upload,
   UserPlus,
 } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 import { apiFetch } from '@/lib/api';
+import { compressImageFileToDataUrl } from '@/lib/imageUtils';
 import {
   BODY_SHAPE_LABEL,
   CS_CATEGORY_LABEL,
@@ -120,6 +125,8 @@ export default function ProfileView() {
   const [pUndertone, setPUndertone] = useState<SkinUndertone>('WARM');
   const [pBodyShape, setPBodyShape] = useState<BodyShape>('HOURGLASS');
   const [pSize, setPSize] = useState('M');
+  const [savedPhotos, setSavedPhotos] = useState<string[]>([]);
+  const [photoBusy, setPhotoBusy] = useState(false);
 
   const loadMemberData = useCallback(async () => {
     if (!user) return;
@@ -127,6 +134,8 @@ export default function ProfileView() {
       const [loyRes, ordRes, rntRes, csRes] = await Promise.all([
         apiFetch<{
           account: LoyaltyAccount | null;
+          profile?: { saved_tryon_photos?: string[] } | null;
+          saved_tryon_photos?: string[];
           transactions: PointTransaction[];
           rules: {
             earn_step_vnd: number;
@@ -143,6 +152,12 @@ export default function ProfileView() {
       ]);
       setLiveLoyalty(loyRes.account || user.loyalty);
       setTransactions(loyRes.transactions || []);
+      const photos =
+        loyRes.saved_tryon_photos ||
+        loyRes.profile?.saved_tryon_photos ||
+        user.profile?.saved_tryon_photos ||
+        [];
+      setSavedPhotos(Array.isArray(photos) ? photos : []);
       if (loyRes.rules) {
         setTierMeta({
           earn_step_vnd: Number(loyRes.rules.earn_step_vnd || 10000),
@@ -172,6 +187,9 @@ export default function ProfileView() {
         if (user.profile.skin_undertone) setPUndertone(user.profile.skin_undertone);
         if (user.profile.body_shape) setPBodyShape(user.profile.body_shape);
         if (user.profile.preferred_size) setPSize(user.profile.preferred_size);
+        if (Array.isArray(user.profile.saved_tryon_photos)) {
+          setSavedPhotos(user.profile.saved_tryon_photos);
+        }
       }
     }
   }, [user, loadMemberData]);
@@ -206,12 +224,75 @@ export default function ProfileView() {
           skin_undertone: pUndertone,
           body_shape: pBodyShape,
           preferred_size: pSize,
+          saved_tryon_photos: savedPhotos,
         }),
       });
       await refreshUser();
-      setStatusNote('Đã lưu cập nhật hồ sơ số đo & tông da.');
+      setStatusNote('Đã lưu cập nhật hồ sơ số đo, tông da & thư viện ảnh thử đồ AI.');
     } catch (err) {
       setStatusNote((err as Error).message);
+    }
+  };
+
+  const handleUploadProfilePhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (savedPhotos.length >= 4) {
+      setStatusNote('Thư viện ảnh Thử đồ AI lưu tối đa 4 ảnh. Vui lòng xóa bớt trước khi thêm.');
+      return;
+    }
+    setPhotoBusy(true);
+    setStatusNote(null);
+    try {
+      const compressed = await compressImageFileToDataUrl(file, 720, 0.82);
+      const nextPhotos = [compressed, ...savedPhotos.filter((p) => p !== compressed)].slice(0, 4);
+      setSavedPhotos(nextPhotos);
+      await apiFetch('/api/auth/profile', {
+        method: 'PUT',
+        body: JSON.stringify({
+          gender: pGender,
+          height_cm: Number(pHeight),
+          weight_kg: Number(pWeight),
+          skin_undertone: pUndertone,
+          body_shape: pBodyShape,
+          preferred_size: pSize,
+          saved_tryon_photos: nextPhotos,
+        }),
+      });
+      await refreshUser();
+      setStatusNote('Đã thêm ảnh mới vào Thư viện ảnh Thử đồ AI cá nhân.');
+    } catch (err) {
+      setStatusNote((err as Error).message);
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
+  const handleDeleteProfilePhoto = async (idx: number) => {
+    setPhotoBusy(true);
+    setStatusNote(null);
+    try {
+      const nextPhotos = savedPhotos.filter((_, i) => i !== idx);
+      setSavedPhotos(nextPhotos);
+      await apiFetch('/api/auth/profile', {
+        method: 'PUT',
+        body: JSON.stringify({
+          gender: pGender,
+          height_cm: Number(pHeight),
+          weight_kg: Number(pWeight),
+          skin_undertone: pUndertone,
+          body_shape: pBodyShape,
+          preferred_size: pSize,
+          saved_tryon_photos: nextPhotos,
+        }),
+      });
+      await refreshUser();
+      setStatusNote('Đã xóa ảnh khỏi Thư viện ảnh Thử đồ AI.');
+    } catch (err) {
+      setStatusNote((err as Error).message);
+    } finally {
+      setPhotoBusy(false);
     }
   };
 
@@ -736,12 +817,80 @@ export default function ProfileView() {
                 onChange={(e) => setPSize(e.target.value)}
                 className="input-lac"
               >
-                {['S', 'M', 'L', 'XL'].map((sz) => (
+                {['S', 'M', 'L', 'XL', 'Freesize'].map((sz) => (
                   <option key={sz} value={sz}>
                     Size {sz}
                   </option>
                 ))}
               </select>
+            </div>
+          </div>
+
+          {/* Personal AI Try-On Photo Library (max 4 photos) */}
+          <div className="rounded-2xl border border-amber-200 bg-lac-cream/55 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="flex items-center gap-2 font-bold text-lac-crimson">
+                  <Camera className="h-4 w-4 text-lac-gold" />
+                  Thư viện ảnh Thử đồ AI cá nhân ({savedPhotos.length}/4)
+                </div>
+                <p className="mt-0.5 text-[11px] text-stone-600">
+                  Tải sẵn ảnh chân dung/toàn thân (nén 720px) để dùng nhanh khi xem chi tiết trang phục hoặc tư vấn AI Stylist.
+                </p>
+              </div>
+              <label
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold text-white shadow-sm transition ${
+                  savedPhotos.length >= 4 || photoBusy
+                    ? 'cursor-not-allowed bg-stone-400'
+                    : 'cursor-pointer bg-lac-crimson hover:bg-lac-crimson-dark'
+                }`}
+              >
+                <Upload className="h-3.5 w-3.5" />
+                {photoBusy ? 'Đang xử lý...' : 'Tải ảnh từ thiết bị'}
+                <input
+                  type="file"
+                  accept="image/*"
+                  disabled={savedPhotos.length >= 4 || photoBusy}
+                  onChange={handleUploadProfilePhoto}
+                  className="hidden"
+                />
+              </label>
+            </div>
+
+            {savedPhotos.length === 0 ? (
+              <div className="mt-3 rounded-xl border border-dashed border-stone-300 bg-white/80 p-5 text-center text-xs text-stone-500">
+                Chưa có ảnh nào được lưu. Bạn có thể tải tối đa 4 ảnh chân dung hoặc xóa bất kỳ lúc nào.
+              </div>
+            ) : (
+              <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                {savedPhotos.map((photo, idx) => (
+                  <div
+                    key={idx}
+                    className="group relative overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm"
+                  >
+                    <img
+                      src={photo}
+                      alt={`Ảnh thử đồ ${idx + 1}`}
+                      className="h-40 w-full object-cover"
+                    />
+                    <button
+                      type="button"
+                      disabled={photoBusy}
+                      onClick={() => handleDeleteProfilePhoto(idx)}
+                      className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-lg bg-black/70 px-2 py-1 text-[10px] font-bold text-white hover:bg-red-700"
+                      title="Xóa ảnh này"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                      Xóa ảnh
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="mt-2.5 flex items-center gap-1.5 text-[11px] text-emerald-800">
+              <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+              Ảnh chỉ thuộc tài khoản của bạn, được dùng nội bộ cho ghép mặc thử AI theo yêu cầu.
             </div>
           </div>
 

@@ -10,16 +10,22 @@ import {
   Crown,
   Layers,
   MapPin,
+  Palette,
   QrCode,
+  Ruler,
   ShoppingBag,
   Sparkles,
+  Wand2,
   X,
 } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { formatVnd, LISTING_TYPE_LABEL } from '@/lib/format';
 import { useApp } from '@/context/AppContext';
-import { Product, ProductVariant } from '@/types';
+import { Product, ProductVariant, VariantSize } from '@/types';
 import QrCodeBox from '@/components/QrCodeBox';
+import TryOnModal from '@/components/TryOnModal';
+
+const SIZE_ORDER: VariantSize[] = ['S', 'M', 'L', 'XL', 'Freesize'];
 
 export default function ProductDetailPage() {
   const params = useParams<{ id: string }>();
@@ -37,11 +43,14 @@ export default function ProductDetailPage() {
   const [product, setProduct] = useState<Product | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [selectedVariant, setSelectedVariant] = useState<ProductVariant | null>(null);
+  const [selectedColor, setSelectedColor] = useState<string>('');
+  const [selectedSize, setSelectedSize] = useState<VariantSize | ''>('');
   const [modeTab, setModeTab] = useState<'BUY' | 'RENT'>('BUY');
   const [qty, setQty] = useState(1);
   const [startDate, setStartDate] = useState(rentalStartDate);
   const [endDate, setEndDate] = useState(rentalEndDate);
+
+  const [tryOnOpen, setTryOnOpen] = useState(false);
 
   const [showFittingModal, setShowFittingModal] = useState(false);
   const [fittingName, setFittingName] = useState('');
@@ -69,7 +78,10 @@ export default function ProductDetailPage() {
           res.product.variants.find((v) => v.available_qty > 0) ||
           res.product.variants[0] ||
           null;
-        setSelectedVariant(firstAvailable);
+        if (firstAvailable) {
+          setSelectedColor(firstAvailable.color);
+          setSelectedSize(firstAvailable.size);
+        }
         if (res.product.listing_type === 'RENT_ONLY') {
           setModeTab('RENT');
         } else {
@@ -79,6 +91,92 @@ export default function ProductDetailPage() {
       .catch((err) => setError((err as Error).message))
       .finally(() => setLoading(false));
   }, [productId]);
+
+  const colorOptions = useMemo(() => {
+    if (!product) return [];
+    const map = new Map<
+      string,
+      { color: string; image_url: string | null; total_available: number }
+    >();
+    for (const v of product.variants || []) {
+      const cName = String(v.color || 'Mộc').trim();
+      const prev = map.get(cName);
+      if (!prev) {
+        map.set(cName, {
+          color: cName,
+          image_url: v.image_url || null,
+          total_available: Number(v.available_qty || 0),
+        });
+      } else {
+        prev.total_available += Number(v.available_qty || 0);
+        if (!prev.image_url && v.image_url) {
+          prev.image_url = v.image_url;
+        }
+      }
+    }
+    return Array.from(map.values());
+  }, [product]);
+
+  const sizeOptions = useMemo(() => {
+    if (!product) return [];
+    const set = new Set<VariantSize>();
+    for (const v of product.variants || []) {
+      set.add(v.size);
+    }
+    return SIZE_ORDER.filter((s) => set.has(s));
+  }, [product]);
+
+  const selectedVariant: ProductVariant | null = useMemo(() => {
+    if (!product || !product.variants.length) return null;
+    return (
+      product.variants.find(
+        (v) =>
+          v.color.trim().toLowerCase() === selectedColor.trim().toLowerCase() &&
+          v.size === selectedSize
+      ) ||
+      product.variants.find(
+        (v) => v.color.trim().toLowerCase() === selectedColor.trim().toLowerCase()
+      ) ||
+      null
+    );
+  }, [product, selectedColor, selectedSize]);
+
+  const activeMainImage = useMemo(() => {
+    const colorMatch = colorOptions.find(
+      (c) => c.color.toLowerCase() === selectedColor.trim().toLowerCase()
+    );
+    return (
+      colorMatch?.image_url ||
+      selectedVariant?.image_url ||
+      product?.image_url ||
+      '/images/products/ao-dai-ngu-than.svg'
+    );
+  }, [colorOptions, selectedColor, selectedVariant, product]);
+
+  const handleSelectColor = (color: string) => {
+    setSelectedColor(color);
+    setQty(1);
+    if (!product) return;
+    const sameSizeVariant = product.variants.find(
+      (v) =>
+        v.color.trim().toLowerCase() === color.trim().toLowerCase() &&
+        v.size === selectedSize
+    );
+    if (!sameSizeVariant || sameSizeVariant.available_qty <= 0) {
+      const bestForColor =
+        product.variants.find(
+          (v) =>
+            v.color.trim().toLowerCase() === color.trim().toLowerCase() &&
+            v.available_qty > 0
+        ) ||
+        product.variants.find(
+          (v) => v.color.trim().toLowerCase() === color.trim().toLowerCase()
+        );
+      if (bestForColor) {
+        setSelectedSize(bestForColor.size);
+      }
+    }
+  };
 
   const rentalDays = useMemo(() => {
     const s = new Date(startDate).getTime();
@@ -115,47 +213,65 @@ export default function ProductDetailPage() {
   const totalRentalFee = Number(product.rental_price_per_day) * rentalDays * qty;
   const totalDeposit = isGoldMember ? 0 : Number(product.deposit_amount) * qty;
 
-  const handleAddToCart = () => {
-    if (!selectedVariant || selectedVariant.available_qty <= 0) {
+  const handleAddToCart = (overrideColor?: string) => {
+    const chosenVariant =
+      overrideColor &&
+      overrideColor.trim().toLowerCase() !== selectedColor.trim().toLowerCase()
+        ? product.variants.find(
+            (v) =>
+              v.color.trim().toLowerCase() === overrideColor.trim().toLowerCase() &&
+              v.size === selectedSize &&
+              v.available_qty > 0
+          ) ||
+          product.variants.find(
+            (v) =>
+              v.color.trim().toLowerCase() === overrideColor.trim().toLowerCase() &&
+              v.available_qty > 0
+          )
+        : selectedVariant;
+
+    if (!chosenVariant || chosenVariant.available_qty <= 0) {
       setFeedback({ type: 'err', text: 'Size/màu này hiện tạm hết hàng.' });
       return;
     }
 
+    const itemImg = chosenVariant.image_url || activeMainImage;
+
     if (modeTab === 'BUY' && canBuy) {
       addSaleItem({
-        variant_id: selectedVariant.id,
+        variant_id: chosenVariant.id,
         product_id: product.id,
         product_name: product.name,
-        sku: selectedVariant.sku,
-        color: selectedVariant.color,
-        size: selectedVariant.size,
+        sku: chosenVariant.sku,
+        color: chosenVariant.color,
+        size: chosenVariant.size,
         unit_price: Number(product.base_price),
-        quantity: Math.min(qty, selectedVariant.available_qty),
-        max_qty: selectedVariant.available_qty,
-        image_url: product.image_url,
+        quantity: Math.min(qty, chosenVariant.available_qty),
+        max_qty: chosenVariant.available_qty,
+        image_url: itemImg,
       });
       setFeedback({
         type: 'ok',
-        text: `Đã thêm ${qty} "${product.name} (${selectedVariant.color} - Size ${selectedVariant.size})" vào giỏ hàng.`,
+        text: `Đã thêm ${qty} "${product.name} (${chosenVariant.color} - Size ${chosenVariant.size})" vào giỏ hàng.`,
       });
     } else if (canRent) {
       setRentalDates(startDate, endDate);
       addRentalItem({
-        variant_id: selectedVariant.id,
+        variant_id: chosenVariant.id,
         product_id: product.id,
         product_name: product.name,
-        sku: selectedVariant.sku,
-        color: selectedVariant.color,
-        size: selectedVariant.size,
+        sku: chosenVariant.sku,
+        color: chosenVariant.color,
+        size: chosenVariant.size,
         daily_price: Number(product.rental_price_per_day),
         deposit_price: isGoldMember ? 0 : Number(product.deposit_amount),
-        quantity: Math.min(qty, selectedVariant.available_qty),
-        max_qty: selectedVariant.available_qty,
-        image_url: product.image_url,
+        quantity: Math.min(qty, chosenVariant.available_qty),
+        max_qty: chosenVariant.available_qty,
+        image_url: itemImg,
       });
       setFeedback({
         type: 'ok',
-        text: `Đã thêm ${qty} "${product.name} (${selectedVariant.color} - Size ${selectedVariant.size})" vào giỏ Thuê (${rentalDays} ngày).`,
+        text: `Đã thêm ${qty} "${product.name} (${chosenVariant.color} - Size ${chosenVariant.size})" vào giỏ Thuê (${rentalDays} ngày).`,
       });
     }
   };
@@ -210,10 +326,33 @@ export default function ProductDetailPage() {
         <div className="space-y-5 lg:col-span-5">
           <div className="overflow-hidden rounded-3xl border border-stone-200 bg-white shadow-sm">
             <img
-              src={product.image_url || '/images/products/ao-dai-ngu-than.svg'}
-              alt={product.name}
-              className="h-auto w-full object-cover"
+              src={activeMainImage}
+              alt={`${product.name} - ${selectedColor}`}
+              className="h-auto w-full object-cover transition-all duration-300"
             />
+            {colorOptions.some((c) => c.image_url) && (
+              <div className="flex items-center gap-2 overflow-x-auto border-t border-stone-100 bg-lac-cream/40 px-3 py-2.5">
+                {colorOptions.map((c) => {
+                  const thumb = c.image_url || product.image_url || '/images/products/ao-dai-ngu-than.svg';
+                  const active = c.color.toLowerCase() === selectedColor.trim().toLowerCase();
+                  return (
+                    <button
+                      key={c.color}
+                      type="button"
+                      onClick={() => handleSelectColor(c.color)}
+                      className={`flex shrink-0 items-center gap-1.5 rounded-xl border px-2 py-1 text-[11px] font-semibold transition ${
+                        active
+                          ? 'border-lac-crimson bg-white text-lac-crimson ring-1 ring-lac-crimson'
+                          : 'border-stone-200 bg-white/80 text-stone-600 hover:border-lac-gold'
+                      }`}
+                    >
+                      <img src={thumb} alt={c.color} className="h-8 w-7 rounded object-cover" />
+                      <span>{c.color}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           <div className="rounded-3xl border border-amber-200 bg-gradient-to-br from-white to-amber-50/70 p-5 shadow-sm">
@@ -316,57 +455,118 @@ export default function ProductDetailPage() {
             </div>
           )}
 
-          {/* Color & Size Selector */}
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wide text-lac-muted">
-              <span>Chọn màu sắc &amp; kích cỡ</span>
-              {selectedVariant && (
-                <span className="text-lac-jade">
-                  Sẵn kệ: {selectedVariant.available_qty} &bull; Đang thuê:{' '}
-                  {selectedVariant.rented_qty}
+          {/* Separate Color & Size Selectors */}
+          <div className="space-y-4">
+            {/* Row 1: Color */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wide text-lac-muted">
+                <span className="flex items-center gap-1.5">
+                  <Palette className="h-3.5 w-3.5 text-lac-crimson" />
+                  1. Chọn Màu sắc: <strong className="text-lac-ink">{selectedColor}</strong>
                 </span>
-              )}
-            </div>
-
-            <div className="grid gap-2.5 sm:grid-cols-2">
-              {product.variants.map((v) => {
-                const outOfStock = v.available_qty <= 0;
-                const active = selectedVariant?.id === v.id;
-                return (
-                  <button
-                    key={v.id}
-                    type="button"
-                    disabled={outOfStock}
-                    onClick={() => {
-                      setSelectedVariant(v);
-                      setQty(1);
-                    }}
-                    className={`flex items-center justify-between rounded-2xl border px-3.5 py-2.5 text-left text-xs transition ${
-                      outOfStock
-                        ? 'cursor-not-allowed border-stone-200 bg-stone-100 opacity-45'
-                        : active
-                        ? 'border-lac-crimson bg-red-50/70 ring-1 ring-lac-crimson'
-                        : 'border-stone-200 bg-white hover:border-lac-crimson/50'
-                    }`}
-                  >
-                    <div>
-                      <div className="font-bold text-lac-ink">
-                        {v.color} &bull; Size {v.size}
-                      </div>
-                      <div className="font-mono text-[10px] text-lac-muted">{v.sku}</div>
-                    </div>
-                    <span
-                      className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
-                        outOfStock
-                          ? 'bg-stone-200 text-stone-600'
-                          : 'bg-emerald-100 text-emerald-800'
+                {selectedVariant && (
+                  <span className="font-mono text-[11px] text-lac-crimson">
+                    {selectedVariant.sku}
+                  </span>
+                )}
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {colorOptions.map((c) => {
+                  const active = c.color.toLowerCase() === selectedColor.trim().toLowerCase();
+                  return (
+                    <button
+                      key={c.color}
+                      type="button"
+                      onClick={() => handleSelectColor(c.color)}
+                      className={`inline-flex items-center gap-2 rounded-2xl border px-3.5 py-2 text-xs font-bold transition ${
+                        active
+                          ? 'border-lac-crimson bg-red-50/80 text-lac-crimson ring-1 ring-lac-crimson'
+                          : 'border-stone-200 bg-white text-lac-ink hover:border-lac-crimson/50'
                       }`}
                     >
-                      {outOfStock ? 'Tạm hết hàng' : `Còn ${v.available_qty}`}
-                    </span>
-                  </button>
-                );
-              })}
+                      {c.image_url && (
+                        <img
+                          src={c.image_url}
+                          alt={c.color}
+                          className="h-5 w-5 rounded-full border border-stone-200 object-cover"
+                        />
+                      )}
+                      <span>{c.color}</span>
+                      <span className="text-[10px] font-normal text-stone-500">
+                        ({c.total_available})
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Row 2: Size */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wide text-lac-muted">
+                <span className="flex items-center gap-1.5">
+                  <Ruler className="h-3.5 w-3.5 text-lac-crimson" />
+                  2. Chọn Kích cỡ (Size)
+                </span>
+                {selectedVariant && (
+                  <span
+                    className={
+                      selectedVariant.available_qty > 0
+                        ? 'text-lac-jade'
+                        : 'text-stone-500'
+                    }
+                  >
+                    {selectedVariant.available_qty > 0
+                      ? `Sẵn kệ: ${selectedVariant.available_qty} • Đang thuê: ${selectedVariant.rented_qty}`
+                      : 'Tạm hết hàng cho màu này'}
+                  </span>
+                )}
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                {sizeOptions.map((sz) => {
+                  const matched = product.variants.find(
+                    (v) =>
+                      v.color.trim().toLowerCase() === selectedColor.trim().toLowerCase() &&
+                      v.size === sz
+                  );
+                  const qtyAvail = Number(matched?.available_qty || 0);
+                  const outOfStock = !matched || qtyAvail <= 0;
+                  const active = selectedSize === sz;
+
+                  return (
+                    <button
+                      key={sz}
+                      type="button"
+                      disabled={outOfStock}
+                      onClick={() => {
+                        setSelectedSize(sz);
+                        setQty(1);
+                      }}
+                      className={`min-w-[84px] rounded-2xl border px-3.5 py-2 text-center text-xs transition ${
+                        outOfStock
+                          ? 'cursor-not-allowed border-stone-200 bg-stone-100 text-stone-400 opacity-50'
+                          : active
+                          ? 'border-lac-crimson bg-lac-crimson text-white shadow-sm'
+                          : 'border-stone-200 bg-white text-lac-ink hover:border-lac-crimson/60'
+                      }`}
+                    >
+                      <div className="font-bold">Size {sz}</div>
+                      <div
+                        className={`text-[10px] ${
+                          outOfStock
+                            ? 'text-stone-500'
+                            : active
+                            ? 'text-amber-100'
+                            : 'text-emerald-700'
+                        }`}
+                      >
+                        {outOfStock ? 'Tạm hết hàng' : `Còn ${qtyAvail}`}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
 
@@ -449,7 +649,7 @@ export default function ProductDetailPage() {
               <button
                 type="button"
                 disabled={!selectedVariant || selectedVariant.available_qty <= 0}
-                onClick={handleAddToCart}
+                onClick={() => handleAddToCart()}
                 className={`flex-1 rounded-2xl py-3 text-sm font-bold text-white shadow transition disabled:opacity-50 ${
                   modeTab === 'RENT' && canRent
                     ? 'bg-lac-jade hover:bg-emerald-900'
@@ -462,21 +662,29 @@ export default function ProductDetailPage() {
               </button>
             </div>
 
-            <div className="grid gap-2.5 sm:grid-cols-2">
+            <div className="grid gap-2.5 sm:grid-cols-3">
+              <button
+                type="button"
+                onClick={() => setTryOnOpen(true)}
+                className="inline-flex items-center justify-center gap-2 rounded-2xl border border-lac-gold bg-gradient-to-r from-amber-50 to-lac-cream py-2.5 text-xs font-bold text-lac-crimson shadow-sm hover:from-amber-100 hover:to-lac-sand"
+              >
+                <Wand2 className="h-4 w-4 text-lac-gold" />
+                Ghép ảnh mặc thử AI
+              </button>
               <button
                 type="button"
                 onClick={() => setShowFittingModal(true)}
                 className="inline-flex items-center justify-center gap-2 rounded-2xl border border-lac-crimson/50 bg-lac-cream py-2.5 text-xs font-bold text-lac-crimson hover:bg-lac-sand"
               >
                 <MapPin className="h-4 w-4" />
-                Đặt lịch thử đồ tại cửa hàng
+                Đặt lịch thử tại shop
               </button>
               <Link
                 href="/cart"
                 className="inline-flex items-center justify-center gap-2 rounded-2xl border border-stone-300 bg-white py-2.5 text-xs font-bold text-lac-ink hover:bg-stone-50"
               >
                 <ShoppingBag className="h-4 w-4" />
-                Đi tới Giỏ hàng &amp; Thanh toán &rarr;
+                Giỏ hàng &amp; Thanh toán &rarr;
               </Link>
             </div>
           </div>
@@ -559,6 +767,19 @@ export default function ProductDetailPage() {
           </div>
         </div>
       )}
+
+      {/* Virtual AI Try-On Modal */}
+      <TryOnModal
+        open={tryOnOpen}
+        onClose={() => setTryOnOpen(false)}
+        productId={product.id}
+        productName={product.name}
+        material={product.material}
+        availableColors={colorOptions}
+        defaultColor={selectedColor}
+        onSelectColor={(c) => handleSelectColor(c)}
+        onAddToCart={(c) => handleAddToCart(c)}
+      />
     </div>
   );
 }

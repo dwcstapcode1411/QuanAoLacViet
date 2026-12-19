@@ -269,6 +269,56 @@ router.patch(
   }
 );
 
+router.patch(
+  '/variant-color-image',
+  requireRole(['ADMIN', 'SHOP_MANAGER', 'INVENTORY_MANAGER']),
+  async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const { product_id, color, image_url } = req.body as {
+        product_id?: number;
+        color?: string;
+        image_url?: string | null;
+      };
+
+      if (!product_id || !color?.trim()) {
+        res.status(400).json({ error: 'Vui lòng cung cấp product_id và color.' });
+        return;
+      }
+
+      const [result] = await pool.query(
+        `UPDATE product_variants
+         SET image_url = ?
+         WHERE product_id = ? AND LOWER(TRIM(color)) = LOWER(TRIM(?))`,
+        [image_url || null, Number(product_id), color.trim()]
+      );
+
+      const affected = (result as { affectedRows?: number }).affectedRows ?? 0;
+      if (affected === 0) {
+        res.status(404).json({ error: 'Không tìm thấy biến thể thuộc màu sắc đã chọn.' });
+        return;
+      }
+
+      await writeAuditLog(
+        req.user!.userId,
+        'UPDATE_VARIANT_COLOR_IMAGE',
+        'product_variants',
+        Number(product_id),
+        null,
+        { color: color.trim(), updated_variants: affected, has_image: Boolean(image_url) },
+        { ipAddress: req.ip }
+      );
+
+      res.json({
+        message: `Đã cập nhật ảnh cho màu "${color.trim()}" (${affected} size).`,
+        updated_variants: affected,
+      });
+    } catch (err) {
+      console.error('[INVENTORY/VARIANT_COLOR_IMAGE]', err);
+      res.status(500).json({ error: 'Không thể cập nhật ảnh theo màu.' });
+    }
+  }
+);
+
 router.get(
   '/transactions',
   requireRole(['ADMIN', 'SHOP_MANAGER', 'INVENTORY_MANAGER', 'WAREHOUSE_STAFF']),

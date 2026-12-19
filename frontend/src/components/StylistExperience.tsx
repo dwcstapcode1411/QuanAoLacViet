@@ -17,12 +17,15 @@ import {
   SlidersHorizontal,
   Sparkles,
   Upload,
+  UserCheck,
+  Wand2,
   X,
 } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { BODY_SHAPE_LABEL, formatVnd, UNDERTONE_LABEL } from '@/lib/format';
 import { useApp } from '@/context/AppContext';
 import { BodyShape, Gender, SkinUndertone, VariantSize } from '@/types';
+import TryOnModal from '@/components/TryOnModal';
 
 interface RecommendedItem {
   id: number;
@@ -40,6 +43,7 @@ interface RecommendedItem {
   material: string | null;
   image_url: string | null;
   category_name: string;
+  available_colors?: Array<{ color: string; image_url: string | null }>;
   match_score: number;
   match_reasons: string[];
   outfit_reason?: string;
@@ -144,11 +148,23 @@ export default function StylistExperience({
   // RAM-only Image & Camera
   const [photoBlob, setPhotoBlob] = useState<Blob | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [activePhotoDataUrl, setActivePhotoDataUrl] = useState<string | null>(null);
+  const [selectedProfilePhoto, setSelectedProfilePhoto] = useState<string | null>(null);
+  const [saveNewPhotoToProfile, setSaveNewPhotoToProfile] = useState(false);
   const [cameraActive, setCameraActive] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Virtual AI Try-On modal state
+  const [tryOnTarget, setTryOnTarget] = useState<{
+    item: RecommendedItem;
+    color: string;
+  } | null>(null);
+  const [cardTryOnColors, setCardTryOnColors] = useState<Record<number, string>>({});
+
+  const savedProfilePhotos = !isKiosk ? user?.profile?.saved_tryon_photos || [] : [];
 
   // Manual override parameters
   const [manualUndertone, setManualUndertone] = useState<SkinUndertone | ''>('');
@@ -187,7 +203,18 @@ export default function StylistExperience({
     }
     setPreviewUrl(null);
     setPhotoBlob(null);
+    setActivePhotoDataUrl(null);
+    setSelectedProfilePhoto(null);
+    setSaveNewPhotoToProfile(false);
   }, [previewUrl]);
+
+  const blobToDataUrl = (blob: Blob): Promise<string> =>
+    new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => resolve('');
+      reader.readAsDataURL(blob);
+    });
 
   const resetSession = useCallback(() => {
     stopCamera();
@@ -306,8 +333,10 @@ export default function StylistExperience({
     if (ctx) {
       ctx.drawImage(video, 0, 0, targetW, targetH);
       const blob = await compressImageToBlob(canvas);
+      const dataUrl = await blobToDataUrl(blob);
       clearPreviewImage();
       setPhotoBlob(blob);
+      setActivePhotoDataUrl(dataUrl || null);
       setPreviewUrl(URL.createObjectURL(blob));
     }
     stopCamera();
@@ -319,10 +348,23 @@ export default function StylistExperience({
     if (!file) return;
     stopCamera();
     const blob = await compressImageToBlob(file);
+    const dataUrl = await blobToDataUrl(blob);
     clearPreviewImage();
     setPhotoBlob(blob);
+    setActivePhotoDataUrl(dataUrl || null);
     setPreviewUrl(URL.createObjectURL(blob));
     e.target.value = '';
+  };
+
+  const handlePickProfilePhoto = (photo: string) => {
+    touchKioskActivity();
+    stopCamera();
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    setPreviewUrl(null);
+    setPhotoBlob(null);
+    setSaveNewPhotoToProfile(false);
+    setSelectedProfilePhoto(photo);
+    setActivePhotoDataUrl(photo);
   };
 
   const runRecommendation = async (opts?: {
@@ -357,6 +399,10 @@ export default function StylistExperience({
         if (activeUndertone) fd.append('manual_undertone', activeUndertone);
         if (activeBodyShape) fd.append('manual_body_shape', activeBodyShape);
         fd.append('save_to_profile', isKiosk ? 'false' : 'true');
+        fd.append(
+          'save_new_photo_to_profile',
+          !isKiosk && saveNewPhotoToProfile ? 'true' : 'false'
+        );
         res = await apiFetch<AiRecommendResponse>('/api/ai/recommend', {
           method: 'POST',
           body: fd,
@@ -365,6 +411,8 @@ export default function StylistExperience({
         res = await apiFetch<AiRecommendResponse>('/api/ai/recommend', {
           method: 'POST',
           body: JSON.stringify({
+            image_base64:
+              !opts?.skipImage && selectedProfilePhoto ? selectedProfilePhoto : undefined,
             intent: activeIntent,
             occasion: activeOccasion,
             gender,
@@ -600,24 +648,69 @@ export default function StylistExperience({
               </div>
             )}
 
-            {previewUrl && !cameraActive && (
+            {!isKiosk && user && savedProfilePhotos.length > 0 && (
+              <div className="rounded-2xl border border-amber-200 bg-lac-cream/65 p-3">
+                <div className="mb-2 flex items-center gap-1.5 text-[11px] font-bold text-lac-crimson">
+                  <UserCheck className="h-3.5 w-3.5 text-lac-gold" />
+                  Chọn ảnh từ Hồ sơ của bạn:
+                </div>
+                <div className="grid grid-cols-4 gap-2">
+                  {savedProfilePhotos.map((photo, idx) => {
+                    const active = selectedProfilePhoto === photo;
+                    return (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => handlePickProfilePhoto(photo)}
+                        className={`overflow-hidden rounded-xl border-2 transition ${
+                          active
+                            ? 'border-lac-crimson ring-2 ring-lac-crimson/30'
+                            : 'border-stone-200 hover:border-lac-gold'
+                        }`}
+                      >
+                        <img
+                          src={photo}
+                          alt={`Ảnh hồ sơ ${idx + 1}`}
+                          className="h-16 w-full object-cover"
+                        />
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {(previewUrl || selectedProfilePhoto) && !cameraActive && (
               <div className="relative overflow-hidden rounded-2xl border border-stone-200 bg-lac-cream p-2">
                 <img
-                  src={previewUrl}
-                  alt="Ảnh xem trước tạm trong RAM"
+                  src={previewUrl || selectedProfilePhoto || ''}
+                  alt="Ảnh xem trước"
                   className="mx-auto max-h-60 rounded-xl object-contain"
                 />
                 <button
                   type="button"
                   onClick={clearPreviewImage}
                   className="absolute right-4 top-4 rounded-full bg-black/70 p-1.5 text-white hover:bg-red-700"
-                  title="Xóa ảnh khỏi bộ nhớ tạm"
+                  title="Bỏ chọn ảnh"
                 >
                   <X className="h-4 w-4" />
                 </button>
                 <div className="mt-1.5 text-center text-[11px] font-medium text-emerald-700">
-                  Ảnh đang nằm tạm trong bộ nhớ trình duyệt &amp; sẽ xóa ngay sau khi phân tích
+                  {selectedProfilePhoto
+                    ? 'Đang dùng ảnh đã lưu trong Hồ sơ cá nhân của bạn'
+                    : 'Ảnh đang nằm tạm trong bộ nhớ trình duyệt & sẽ xóa ngay sau khi phân tích'}
                 </div>
+                {!isKiosk && user && photoBlob && !selectedProfilePhoto && (
+                  <label className="mt-2 flex cursor-pointer items-center justify-center gap-1.5 text-[11px] font-bold text-lac-crimson">
+                    <input
+                      type="checkbox"
+                      checked={saveNewPhotoToProfile}
+                      onChange={(e) => setSaveNewPhotoToProfile(e.target.checked)}
+                      className="accent-lac-crimson"
+                    />
+                    Lưu ảnh mới vào Hồ sơ (Thư viện Thử đồ AI)
+                  </label>
+                )}
               </div>
             )}
           </div>
@@ -900,7 +993,22 @@ export default function StylistExperience({
                 </h2>
 
                 <div className="grid gap-4 md:grid-cols-3">
-                  {result.recommendations.map((item, idx) => (
+                  {result.recommendations.map((item, idx) => {
+                    const colorsList =
+                      item.available_colors && item.available_colors.length > 0
+                        ? item.available_colors
+                        : [{ color: item.color, image_url: item.image_url }];
+                    const activeTryOnColor =
+                      cardTryOnColors[item.id] || item.color || colorsList[0].color;
+                    const activeColorObj = colorsList.find(
+                      (c) => c.color.toLowerCase() === activeTryOnColor.toLowerCase()
+                    );
+                    const displayImg =
+                      activeColorObj?.image_url ||
+                      item.image_url ||
+                      '/images/products/ao-dai-ngu-than.svg';
+
+                    return (
                     <div
                       key={item.id}
                       className="card-lac flex flex-col justify-between p-4"
@@ -908,7 +1016,7 @@ export default function StylistExperience({
                       <div className="space-y-2.5">
                         <div className="relative overflow-hidden rounded-xl border border-stone-100 bg-lac-sand">
                           <img
-                            src={item.image_url || '/images/products/ao-dai-ngu-than.svg'}
+                            src={displayImg}
                             alt={item.product_name}
                             className="h-44 w-full object-cover"
                           />
@@ -928,8 +1036,31 @@ export default function StylistExperience({
                             {item.product_name}
                           </Link>
                           <div className="text-xs text-stone-500">
-                            {item.color} • Size <strong>{item.size}</strong>
+                            {activeTryOnColor} • Size <strong>{item.size}</strong>
                           </div>
+                          {colorsList.length > 1 && (
+                            <div className="mt-1.5 flex flex-wrap gap-1">
+                              {colorsList.map((c) => (
+                                <button
+                                  key={c.color}
+                                  type="button"
+                                  onClick={() =>
+                                    setCardTryOnColors((prev) => ({
+                                      ...prev,
+                                      [item.id]: c.color,
+                                    }))
+                                  }
+                                  className={`rounded-lg border px-2 py-0.5 text-[10px] font-semibold transition ${
+                                    c.color.toLowerCase() === activeTryOnColor.toLowerCase()
+                                      ? 'border-lac-crimson bg-lac-crimson text-white'
+                                      : 'border-stone-200 bg-white text-stone-600 hover:border-lac-gold'
+                                  }`}
+                                >
+                                  {c.color}
+                                </button>
+                              ))}
+                            </div>
+                          )}
                           {item.outfit_reason && (
                             <p className="mt-1.5 text-[11px] leading-snug text-stone-600">
                               {item.outfit_reason}
@@ -947,6 +1078,19 @@ export default function StylistExperience({
                       </div>
 
                       <div className="mt-3 space-y-2 border-t border-stone-100 pt-3">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            touchKioskActivity();
+                            setTryOnTarget({ item, color: activeTryOnColor });
+                          }}
+                          className={`inline-flex w-full items-center justify-center gap-1.5 rounded-2xl border border-lac-gold bg-gradient-to-r from-amber-50 to-lac-cream font-bold text-lac-crimson shadow-sm transition hover:from-amber-100 hover:to-lac-sand ${
+                            isKiosk ? 'py-3 text-sm' : 'py-2 text-xs'
+                          }`}
+                        >
+                          <Wand2 className="h-3.5 w-3.5 text-lac-gold" />
+                          Ghép ảnh mặc thử AI
+                        </button>
                         {!isKiosk && (
                           <button
                             type="button"
@@ -972,7 +1116,8 @@ export default function StylistExperience({
                         </button>
                       </div>
                     </div>
-                  ))}
+                  );
+                  })}
                 </div>
               </div>
 
@@ -1119,6 +1264,33 @@ export default function StylistExperience({
             </div>
           </form>
         </div>
+      )}
+
+      {/* Modal: Virtual AI Try-On */}
+      {tryOnTarget && (
+        <TryOnModal
+          open={Boolean(tryOnTarget)}
+          onClose={() => setTryOnTarget(null)}
+          productId={tryOnTarget.item.product_id}
+          productName={tryOnTarget.item.product_name}
+          material={tryOnTarget.item.material}
+          availableColors={
+            tryOnTarget.item.available_colors && tryOnTarget.item.available_colors.length > 0
+              ? tryOnTarget.item.available_colors
+              : [{ color: tryOnTarget.item.color, image_url: tryOnTarget.item.image_url }]
+          }
+          defaultColor={tryOnTarget.color}
+          initialPhotoDataUrl={activePhotoDataUrl}
+          isKiosk={isKiosk}
+          onAddToCart={
+            !isKiosk
+              ? (chosenColor) => {
+                  const target = tryOnTarget.item;
+                  handleAddItem({ ...target, color: chosenColor }, result?.intent || 'BUY');
+                }
+              : undefined
+          }
+        />
       )}
     </div>
   );

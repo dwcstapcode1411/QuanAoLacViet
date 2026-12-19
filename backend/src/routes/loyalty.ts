@@ -2,7 +2,7 @@ import { Router, Request, Response } from 'express';
 import { RowDataPacket } from 'mysql2/promise';
 import { pool } from '../config/db';
 import { AuthenticatedRequest, requireAuth, requireRole } from '../middleware/auth';
-import { getSystemConfig } from '../utils/settings';
+import { getSystemConfig, parseSavedTryonPhotos } from '../utils/settings';
 
 const router = Router();
 
@@ -116,12 +116,19 @@ router.get('/me', requireAuth, async (req: AuthenticatedRequest, res: Response) 
     );
 
     const [profileRows] = await pool.query<RowDataPacket[]>(
-      `SELECT gender, height_cm, weight_kg, skin_undertone, body_shape, preferred_size, updated_at
+      `SELECT gender, height_cm, weight_kg, skin_undertone, body_shape, preferred_size, saved_tryon_photos, updated_at
        FROM customer_profiles
        WHERE user_id = ?
        LIMIT 1`,
       [userId]
     );
+
+    const profile = profileRows[0]
+      ? {
+          ...profileRows[0],
+          saved_tryon_photos: parseSavedTryonPhotos(profileRows[0].saved_tryon_photos),
+        }
+      : null;
 
     const [transactions] = await pool.query<RowDataPacket[]>(
       `SELECT pt.*, o.order_code, r.rental_code
@@ -149,7 +156,8 @@ router.get('/me', requireAuth, async (req: AuthenticatedRequest, res: Response) 
 
     res.json({
       account,
-      profile: profileRows[0] ?? null,
+      profile,
+      saved_tryon_photos: profile?.saved_tryon_photos ?? [],
       transactions,
       rules: {
         earn_step_vnd: cfg.loyalty_earn_rate_vnd,

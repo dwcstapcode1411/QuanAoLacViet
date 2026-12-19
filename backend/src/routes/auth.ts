@@ -6,6 +6,7 @@ import { pool, withTransaction } from '../config/db';
 import { env } from '../config/env';
 import { AuthenticatedRequest, requireAuth } from '../middleware/auth';
 import { HttpError } from '../utils/pricing';
+import { parseSavedTryonPhotos } from '../utils/settings';
 
 const router = Router();
 
@@ -31,7 +32,7 @@ async function getFullUserBundle(userId: number) {
   );
 
   const [profileRows] = await pool.query<RowDataPacket[]>(
-    `SELECT gender, height_cm, weight_kg, skin_undertone, body_shape, preferred_size, updated_at
+    `SELECT gender, height_cm, weight_kg, skin_undertone, body_shape, preferred_size, saved_tryon_photos, updated_at
      FROM customer_profiles WHERE user_id = ? LIMIT 1`,
     [userId]
   );
@@ -42,10 +43,17 @@ async function getFullUserBundle(userId: number) {
     [userId]
   );
 
+  const profile = profileRows[0]
+    ? {
+        ...profileRows[0],
+        saved_tryon_photos: parseSavedTryonPhotos(profileRows[0].saved_tryon_photos),
+      }
+    : null;
+
   return {
     ...user,
     permissions: permRows.map((p) => p.code),
-    profile: profileRows[0] ?? null,
+    profile,
     loyalty: loyaltyRows[0] ?? null,
   };
 }
@@ -209,7 +217,13 @@ router.put('/profile', requireAuth, async (req: AuthenticatedRequest, res: Respo
       skin_undertone,
       body_shape,
       preferred_size,
+      saved_tryon_photos,
     } = req.body;
+
+    const hasPhotosPayload = saved_tryon_photos !== undefined;
+    const normalizedPhotos = hasPhotosPayload
+      ? parseSavedTryonPhotos(saved_tryon_photos)
+      : null;
 
     await withTransaction(async (conn) => {
       if (full_name || phone) {
@@ -223,15 +237,20 @@ router.put('/profile', requireAuth, async (req: AuthenticatedRequest, res: Respo
       }
 
       await conn.query(
-        `INSERT INTO customer_profiles (user_id, gender, height_cm, weight_kg, skin_undertone, body_shape, preferred_size)
-         VALUES (?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO customer_profiles
+          (user_id, gender, height_cm, weight_kg, skin_undertone, body_shape, preferred_size, saved_tryon_photos)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
          ON DUPLICATE KEY UPDATE
            gender = COALESCE(VALUES(gender), gender),
            height_cm = COALESCE(VALUES(height_cm), height_cm),
            weight_kg = COALESCE(VALUES(weight_kg), weight_kg),
            skin_undertone = COALESCE(VALUES(skin_undertone), skin_undertone),
            body_shape = COALESCE(VALUES(body_shape), body_shape),
-           preferred_size = COALESCE(VALUES(preferred_size), preferred_size)`,
+           preferred_size = COALESCE(VALUES(preferred_size), preferred_size),
+           saved_tryon_photos = CASE
+             WHEN ? = 1 THEN VALUES(saved_tryon_photos)
+             ELSE saved_tryon_photos
+           END`,
         [
           userId,
           gender || null,
@@ -240,6 +259,8 @@ router.put('/profile', requireAuth, async (req: AuthenticatedRequest, res: Respo
           skin_undertone || null,
           body_shape || null,
           preferred_size || null,
+          hasPhotosPayload ? JSON.stringify(normalizedPhotos) : null,
+          hasPhotosPayload ? 1 : 0,
         ]
       );
     });

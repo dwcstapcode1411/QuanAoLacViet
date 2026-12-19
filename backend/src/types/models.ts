@@ -19,7 +19,7 @@ export type BodyShape =
   | 'APPLE';
 export type LoyaltyTier = 'BRONZE' | 'SILVER' | 'GOLD';
 export type ListingType = 'SALE_ONLY' | 'RENT_ONLY' | 'BOTH';
-export type VariantSize = 'S' | 'M' | 'L' | 'XL';
+export type VariantSize = 'S' | 'M' | 'L' | 'XL' | 'Freesize';
 export type SalesChannel = 'ONLINE_WEB' | 'POS_OFFLINE';
 export type PaymentMethod = 'CASH' | 'QR_TRANSFER' | 'COD';
 export type PaymentStatus = 'UNPAID' | 'PAID' | 'REFUNDED';
