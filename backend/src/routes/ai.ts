@@ -41,6 +41,51 @@ function parseOptionalMultipart(req: Request, res: Response, next: NextFunction)
   });
 }
 
+export interface ExtractedBase64Image {
+  mimeType: string;
+  data: string;
+}
+
+export function extractBase64Data(
+  raw?: string | null,
+  fallbackMime = 'image/jpeg'
+): ExtractedBase64Image | null {
+  if (!raw || typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  // Relative static assets (/images/products/...svg), HTTP URLs, or SVG paths are handled via text prompt description
+  if (
+    trimmed.startsWith('/') ||
+    /^https?:\/\//i.test(trimmed) ||
+    /\.svg(\?.*)?$/i.test(trimmed)
+  ) {
+    return null;
+  }
+
+  const prefixMatch = trimmed.match(/^data:(image\/[a-zA-Z0-9+.-]+);base64,([\s\S]+)$/i);
+  if (prefixMatch) {
+    const rawMime = prefixMatch[1].toLowerCase();
+    if (rawMime.includes('svg')) return null;
+    const normalizedMime =
+      rawMime === 'image/jpg'
+        ? 'image/jpeg'
+        : rawMime === 'image/png' || rawMime === 'image/webp' || rawMime === 'image/jpeg'
+        ? rawMime
+        : 'image/jpeg';
+    const cleanData = prefixMatch[2].replace(/\s+/g, '');
+    return cleanData ? { mimeType: normalizedMime, data: cleanData } : null;
+  }
+
+  const cleanRaw = trimmed.replace(/\s+/g, '');
+  if (cleanRaw.length < 32 || /[^A-Za-z0-9+/=]/.test(cleanRaw)) {
+    return null;
+  }
+  const safeMime =
+    fallbackMime.toLowerCase() === 'image/jpg' ? 'image/jpeg' : fallbackMime.toLowerCase();
+  return { mimeType: safeMime, data: cleanRaw };
+}
+
 const VALID_UNDERTONES: SkinUndertone[] = ['WARM', 'COOL', 'NEUTRAL'];
 const VALID_BODY_SHAPES: BodyShape[] = [
   'HOURGLASS',
@@ -180,7 +225,12 @@ async function analyzeWithGeminiVision(params: {
 
   const ai = new GoogleGenAI({ apiKey });
   const candidateModels = Array.from(
-    new Set([env.geminiModel || 'gemini-2.5-flash', 'gemini-2.5-flash', 'gemini-3.5-flash-lite'])
+    new Set([
+      env.geminiModel || 'gemini-3.5-flash-lite',
+      'gemini-3.5-flash-lite',
+      'gemini-3.8-flash',
+      'gemini-2.5-flash',
+    ])
   );
 
   const promptText = `Bạn là Chuyên gia Tư vấn Thời trang & Cổ phục Việt của thương hiệu Quần Áo Lạc Việt.
@@ -366,21 +416,19 @@ router.post(
 
       if (uploadedFile && uploadedFile.buffer?.length) {
         imageBuffer = uploadedFile.buffer;
-        mimeType = uploadedFile.mimetype || 'image/jpeg';
+        mimeType = uploadedFile.mimetype === 'image/jpg' ? 'image/jpeg' : uploadedFile.mimetype || 'image/jpeg';
         base64Data = imageBuffer.toString('base64');
       } else {
         const rawB64 =
           (typeof body.image_base64 === 'string' && body.image_base64) ||
           (typeof body.imageBase64 === 'string' && body.imageBase64) ||
+          (typeof body.profile_photo === 'string' && body.profile_photo) ||
+          (typeof body.photo_base64 === 'string' && body.photo_base64) ||
           '';
-        if (rawB64.trim()) {
-          const dataUrlMatch = rawB64.trim().match(/^data:([^;]+);base64,(.+)$/i);
-          if (dataUrlMatch) {
-            mimeType = dataUrlMatch[1];
-            base64Data = dataUrlMatch[2];
-          } else {
-            base64Data = rawB64.trim();
-          }
+        const extracted = extractBase64Data(rawB64);
+        if (extracted) {
+          mimeType = extracted.mimeType;
+          base64Data = extracted.data;
         }
       }
 
@@ -741,14 +789,78 @@ router.post(
   }
 );
 
-function extractRasterDataUrl(raw?: string | null): { mimeType: string; data: string } | null {
-  if (!raw || typeof raw !== 'string') return null;
-  const trimmed = raw.trim();
-  const match = trimmed.match(/^data:(image\/(?:jpeg|jpg|png|webp));base64,(.+)$/i);
-  if (!match) return null;
+function parseGeminiErrorDetails(err: unknown): {
+  httpStatus: number;
+  rawStatus?: number;
+  rawMessage: string;
+  userMessage: string;
+} {
+  const errObj = err as { status?: number; code?: number; message?: string };
+  const rawStatus = Number(errObj?.status || errObj?.code || 0) || undefined;
+  const rawMessage = err instanceof Error ? err.message : String(err || 'Unknown Gemini error');
+  const lower = rawMessage.toLowerCase();
+
+  if (
+    rawStatus === 429 ||
+    lower.includes('resource_exhausted') ||
+    lower.includes('quota') ||
+    lower.includes('rate-limit') ||
+    lower.includes('limit: 0')
+  ) {
+    return {
+      httpStatus: 429,
+      rawStatus,
+      rawMessage,
+      userMessage:
+        'GEMINI_API_KEY đã hết hạn mức trong ngày hoặc gói Free Tier chưa hỗ trợ tạo ảnh (limit = 0). Vui lòng kiểm tra hạn mức / bật Billing trên Google AI Studio.',
+    };
+  }
+
+  if (
+    rawStatus === 401 ||
+    rawStatus === 403 ||
+    lower.includes('api_key_invalid') ||
+    lower.includes('api key not valid') ||
+    lower.includes('permission_denied')
+  ) {
+    return {
+      httpStatus: 401,
+      rawStatus,
+      rawMessage,
+      userMessage: 'GEMINI_API_KEY không hợp lệ hoặc đã bị từ chối quyền truy cập.',
+    };
+  }
+
+  if (
+    rawStatus === 400 ||
+    lower.includes('invalid_argument') ||
+    lower.includes('unable to process input image') ||
+    lower.includes('unsupported mime')
+  ) {
+    return {
+      httpStatus: 400,
+      rawStatus,
+      rawMessage,
+      userMessage:
+        'Ảnh đầu vào không hợp lệ hoặc chưa đúng định dạng JPEG/PNG/WebP. Vui lòng chọn ảnh rõ nét khác.',
+    };
+  }
+
+  if (rawStatus === 404 || lower.includes('not_found') || lower.includes('is not found')) {
+    return {
+      httpStatus: 502,
+      rawStatus,
+      rawMessage,
+      userMessage:
+        'Model ghép ảnh AI hiện không khả dụng trên phiên bản Gemini API hiện tại. Vui lòng thử lại sau.',
+    };
+  }
+
   return {
-    mimeType: match[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : match[1].toLowerCase(),
-    data: match[2],
+    httpStatus: 502,
+    rawStatus,
+    rawMessage,
+    userMessage: `Lỗi từ dịch vụ AI Gemini: ${rawMessage.slice(0, 180)}`,
   };
 }
 
@@ -777,7 +889,12 @@ router.post(
 
       if (uploadedFile && uploadedFile.buffer?.length) {
         customerBuffer = uploadedFile.buffer;
-        customerMime = uploadedFile.mimetype || 'image/jpeg';
+        const rawMime = (uploadedFile.mimetype || 'image/jpeg').toLowerCase();
+        if (rawMime.includes('svg')) {
+          res.status(400).json({ error: 'Ảnh khách hàng phải là JPEG, PNG hoặc WebP (không hỗ trợ SVG).' });
+          return;
+        }
+        customerMime = rawMime === 'image/jpg' ? 'image/jpeg' : rawMime;
         customerBase64 = customerBuffer.toString('base64');
       } else {
         const rawCustomer =
@@ -785,15 +902,18 @@ router.post(
           (typeof body.imageBase64 === 'string' && body.imageBase64) ||
           (typeof body.profile_photo === 'string' && body.profile_photo) ||
           (typeof body.photo_base64 === 'string' && body.photo_base64) ||
+          (typeof body.customer_image === 'string' && body.customer_image) ||
           '';
         if (rawCustomer.trim()) {
-          const parsed = extractRasterDataUrl(rawCustomer);
-          if (parsed) {
-            customerMime = parsed.mimeType;
-            customerBase64 = parsed.data;
-          } else {
-            customerBase64 = rawCustomer.trim();
+          const parsed = extractBase64Data(rawCustomer);
+          if (!parsed) {
+            res.status(400).json({
+              error: 'Ảnh khách hàng không hợp lệ hoặc sai định dạng Base64 (yêu cầu JPEG/PNG/WebP).',
+            });
+            return;
           }
+          customerMime = parsed.mimeType;
+          customerBase64 = parsed.data;
         }
       }
 
@@ -845,7 +965,7 @@ router.post(
       const chosenColor = requestedColor || matchedVariant?.color || 'Mặc định';
       const garmentImageSource: string | null =
         matchedVariant?.image_url || product.image_url || null;
-      const garmentInline = extractRasterDataUrl(garmentImageSource);
+      const garmentInline = extractBase64Data(garmentImageSource);
       if (garmentInline) {
         garmentBase64 = garmentInline.data;
       }
@@ -862,8 +982,8 @@ router.post(
       }
 
       const garmentPromptPart = garmentInline
-        ? `Ảnh thứ hai là mẫu trang phục "${product.name}" (màu sắc: "${chosenColor}", chất liệu: "${product.material || 'vải truyền thống Việt Nam'}"). Hãy giữ đúng kiểu dáng, hoa văn, màu sắc và phom cổ áo của mẫu trang phục trong ảnh sản phẩm.`
-        : `Trang phục cần ghép cho khách hàng mặc: "${product.name}" (${product.category_name}), màu chủ đạo "${chosenColor}", chất liệu "${product.material || 'vải Việt Nam truyền thống'}". Mô tả văn hóa: ${product.cultural_story || 'Trang phục truyền thống & đương đại Việt Nam tinh tế'}.`;
+        ? `Ảnh thứ hai là ảnh thật của trang phục "${product.name}" (danh mục: ${product.category_name}, màu sắc: "${chosenColor}", chất liệu: "${product.material || 'vải truyền thống Việt Nam'}"). Hãy giữ đúng kiểu dáng, hoa văn, đường cắt may, màu sắc và phom cổ áo của mẫu trang phục trong ảnh sản phẩm.`
+        : `Trang phục cần ghép cho khách hàng mặc: "${product.name}" (danh mục: ${product.category_name}), màu chủ đạo "${chosenColor}", chất liệu "${product.material || 'vải Việt Nam truyền thống'}". Thiết kế & hoa văn chi tiết: ${product.cultural_story || 'Trang phục truyền thống & đương đại Việt Nam với đường nét thanh lịch, tinh tế'}.`;
 
       const ai = new GoogleGenAI({ apiKey: env.geminiApiKey });
       const parts: Array<
@@ -898,13 +1018,50 @@ router.post(
         });
       }
 
-      const response = await ai.models.generateContent({
-        model: 'gemini-2.5-flash-image',
-        contents: parts,
-        config: {
-          responseModalities: ['IMAGE', 'TEXT'],
-        },
-      });
+      const candidateImageModels = [
+        'gemini-2.5-flash-image',
+        'gemini-2.0-flash-exp-image-generation',
+        'gemini-3.1-flash-lite-image',
+        'gemini-3.1-flash-image',
+      ];
+
+      let response: Awaited<ReturnType<typeof ai.models.generateContent>> | null = null;
+      let modelUsed = candidateImageModels[0];
+      let lastModelError: unknown = null;
+
+      for (const modelName of candidateImageModels) {
+        try {
+          modelUsed = modelName;
+          response = await ai.models.generateContent({
+            model: modelName,
+            contents: parts,
+            config: {
+              responseModalities: ['IMAGE', 'TEXT'],
+            },
+          });
+          break;
+        } catch (err) {
+          lastModelError = err;
+          const parsed = parseGeminiErrorDetails(err);
+          console.error(`[AI/TRY_ON][${modelName}]`, {
+            status: parsed.rawStatus,
+            message: parsed.rawMessage,
+          });
+          const shouldRetry =
+            parsed.rawStatus === 404 ||
+            parsed.rawStatus === 429 ||
+            parsed.httpStatus === 429 ||
+            parsed.rawMessage.includes('NOT_FOUND') ||
+            parsed.rawMessage.includes('RESOURCE_EXHAUSTED');
+          if (!shouldRetry) {
+            throw err;
+          }
+        }
+      }
+
+      if (!response) {
+        throw lastModelError || new Error('All Gemini image models failed.');
+      }
 
       const responseParts = response.candidates?.[0]?.content?.parts || [];
       let outputImage: string | null = null;
@@ -938,6 +1095,7 @@ router.post(
         product_id: Number(product.id),
         product_name: String(product.name),
         color: chosenColor,
+        model_used: modelUsed,
         note: outputNote,
         privacy_note:
           'Ảnh mặc thử được AI tổng hợp trực tiếp trong bộ nhớ RAM và không lưu ảnh gốc lên máy chủ.',
@@ -946,12 +1104,13 @@ router.post(
       customerBuffer = null;
       customerBase64 = null;
       garmentBase64 = null;
-      console.error('[AI/TRY_ON]', err);
-      const message =
-        err instanceof Error && err.message.includes('API key')
-          ? 'GEMINI_API_KEY không hợp lệ hoặc đã hết hạn mức.'
-          : 'Không thể ghép ảnh mặc thử AI lúc này. Vui lòng thử lại sau.';
-      res.status(500).json({ error: message });
+      const parsed = parseGeminiErrorDetails(err);
+      console.error('[AI/TRY_ON][FATAL]', {
+        status: parsed.rawStatus,
+        message: parsed.rawMessage,
+        stack: err instanceof Error ? err.stack : undefined,
+      });
+      res.status(parsed.httpStatus).json({ error: parsed.userMessage });
     }
   }
 );
