@@ -5,7 +5,11 @@ const nextConfig = {
     unoptimized: true,
   },
   async rewrites() {
-    const internalApi = process.env.INTERNAL_API_URL || 'http://localhost:5000';
+    const internalApi = (
+      process.env.INTERNAL_API_URL ||
+      process.env.NEXT_PUBLIC_API_URL ||
+      'https://quanaolacviet.onrender.com'
+    ).replace(/\/+$/, '');
     return [
       {
         source: '/api/:path*',

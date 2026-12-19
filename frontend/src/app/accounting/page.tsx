@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import RoleGate from '@/components/RoleGate';
 import { useApp } from '@/context/AppContext';
-import { apiFetch, getStoredToken } from '@/lib/api';
+import { apiFetch, API_BASE_URL, getStoredToken } from '@/lib/api';
 import {
   DEPOSIT_STATUS_LABEL,
   formatDateOnly,
@@ -119,7 +119,7 @@ export default function AccountingPage() {
     setFeedback(null);
     try {
       const token = getStoredToken();
-      const res = await fetch('/api/accounting/export-csv', {
+      const res = await fetch(`${API_BASE_URL}/api/accounting/export-csv`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       if (!res.ok) throw new Error('Không thể xuất file CSV.');

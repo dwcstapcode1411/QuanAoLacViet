@@ -1,4 +1,6 @@
-const API_BASE = process.env.NEXT_PUBLIC_API_BASE || '';
+export const API_BASE_URL = (
+  process.env.NEXT_PUBLIC_API_URL || 'https://quanaolacviet.onrender.com'
+).replace(/\/+$/, '');
 
 export function getStoredToken(): string | null {
   if (typeof window === 'undefined') return null;
@@ -27,7 +29,7 @@ export async function apiFetch<T>(
     headers.set('Authorization', `Bearer ${token}`);
   }
 
-  const res = await fetch(`${API_BASE}${path}`, {
+  const res = await fetch(`${API_BASE_URL}${path}`, {
     ...options,
     headers,
     cache: 'no-store',

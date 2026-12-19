@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import RoleGate from '@/components/RoleGate';
 import { useApp } from '@/context/AppContext';
-import { apiFetch, getStoredToken } from '@/lib/api';
+import { apiFetch, API_BASE_URL, getStoredToken } from '@/lib/api';
 import { formatDateTime, formatVnd, ROLE_INFO } from '@/lib/format';
 import { AuditLogRecord, RoleCode, SystemConfig } from '@/types';
 
@@ -200,7 +200,7 @@ export default function AdminPage() {
     setFeedback(null);
     try {
       const token = getStoredToken();
-      const res = await fetch('/api/admin/backup', {
+      const res = await fetch(`${API_BASE_URL}/api/admin/backup`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       if (!res.ok) throw new Error('Không thể xuất sao lưu dữ liệu JSON.');

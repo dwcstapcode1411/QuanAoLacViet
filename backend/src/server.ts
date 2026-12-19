@@ -23,9 +23,34 @@ import dashboardRoutes from './routes/dashboard';
 
 const app = express();
 
+const allowedOrigins = new Set([
+  'https://quan-ao-lac-viet.vercel.app',
+  'http://localhost:3000',
+  'http://127.0.0.1:3000',
+  ...(env.corsOrigin && env.corsOrigin !== '*'
+    ? env.corsOrigin
+        .split(',')
+        .map((o) => o.trim())
+        .filter(Boolean)
+    : []),
+]);
+
 app.use(
   cors({
-    origin: env.corsOrigin === '*' ? true : env.corsOrigin.split(','),
+    origin: (origin, callback) => {
+      if (!origin || env.corsOrigin === '*') {
+        callback(null, true);
+        return;
+      }
+      if (
+        allowedOrigins.has(origin) ||
+        /^https:\/\/([a-z0-9-]+\.)+vercel\.app$/i.test(origin)
+      ) {
+        callback(null, true);
+        return;
+      }
+      callback(new Error(`Origin ${origin} không được phép truy cập CORS.`));
+    },
     credentials: true,
   })
 );
